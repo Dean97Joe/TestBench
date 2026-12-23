@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         {
             (ModifierKeys.Control, Key.N) => NewFile,
             (ModifierKeys.Control, Key.O) => Open,
+            (ModifierKeys.Control, Key.S) => SaveCurrent,
             (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => Save,
             (ModifierKeys.Control, Key.W) => CloseCurrent,
             (ModifierKeys.None, Key.F5) => Run,
@@ -181,6 +182,16 @@ public partial class MainWindow : Window
     }
 
     void CloseCurrent(object sender, RoutedEventArgs e) { if (Files.SelectedItem is ListBoxItem tab) CloseTab(tab); }
+    void SaveCurrent(object sender, RoutedEventArgs e)
+    {
+        if (Current is not { } editor) return;
+        if (editor.PathName != null)
+        {
+            try { SaveTo(editor, editor.PathName); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "保存失败"); }
+        }
+        else SaveAs(editor);
+    }
     void Save(object sender, RoutedEventArgs e) { if (Current != null) SaveAs(Current); }
     void CloseWindow(object sender, RoutedEventArgs e) => Close();
     void AddSequence(object sender, RoutedEventArgs e) => Current?.AddSequence();

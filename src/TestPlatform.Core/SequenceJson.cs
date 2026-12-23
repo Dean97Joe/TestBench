@@ -45,6 +45,8 @@ public static class SequenceJson
                     if (s.Type == StepType.FlowControl)
                     {
                         if (s.Flow == null) throw new InvalidDataException("FlowControl 缺少 flow 配置 " + s.Name);
+                        if (FlowGraph.IsStructuralMidOrEnd(s.Flow.Kind) && s.RunMode == StepRunMode.Skip)
+                            throw new InvalidDataException($"结构步骤 {s.Flow.Kind} 不允许设为 Skip: {s.Name}");
                         if (!string.IsNullOrWhiteSpace(s.ModuleKey) || s.Limits != null || s.OutputMappings.Count > 0 || !string.IsNullOrWhiteSpace(s.LockName) || s.RetryCount > 0)
                             throw new InvalidDataException("FlowControl 不允许配置模块、限值、输出映射、锁或重试 " + s.Name);
                     }

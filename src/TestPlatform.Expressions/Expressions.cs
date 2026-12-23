@@ -45,13 +45,14 @@ public sealed class Expressions : IExpressionEngine
     }
     public static double Number(object? x) => x is double d && double.IsFinite(d) ? d : throw new InvalidDataException("需要有效数字");
     public static bool Bool(object? x) => x is bool b ? b : throw new InvalidDataException("需要布尔值");
-    public void Check(StepDefinition step, SequenceDefinition seq, SequenceFile file, bool standalone = false)
+    public void Check(StepDefinition step, SequenceDefinition seq, SequenceFile file, bool standalone = false, IReadOnlyDictionary<string, object?>? stationGlobals = null)
     {
         void Symbol(string key, bool write)
         {
             if (key.StartsWith("Parameters.") && seq.Name != file.EntryName && !standalone) return;
             if (key.StartsWith("Locals.") && seq.Locals.ContainsKey(key[7..])) return;
             if (key.StartsWith("FileGlobals.") && file.FileGlobals.ContainsKey(key[12..])) return;
+            if (key.StartsWith("StationGlobals.") && stationGlobals != null && stationGlobals.ContainsKey(key[15..])) return;
             if (!write && key is "Step.Result.Numeric" or "Step.Result.Status" or "Step.Limits.Low" or "Step.Limits.High" or "RunState.SocketIndex" or "RunState.UutSerialNumber") return;
             throw new InvalidDataException(step.Name + " 未声明或只读 " + key);
         }

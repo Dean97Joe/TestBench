@@ -37,6 +37,7 @@ public sealed class FlowSpec
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? MaxIterations { get; set; }
 }
 public enum StepStatus { NotRun, Running, Passed, Failed, Skipped, Error, Terminated }
+public enum StepRunMode { Normal, Skip, ForcePass, ForceFail }
 public enum PostActionType { NextStep, GotoStep, GotoCleanup, Terminate }
 public sealed class SequenceFile
 {
@@ -81,6 +82,8 @@ public sealed class StepDefinition
     public string? OnFailTargetStepId { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public FlowSpec? Flow { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public StepRunMode RunMode { get; set; } = StepRunMode.Normal;
 }
 public sealed record LimitSpec(
     double? Low, double? High, string Comparison = "GELE", string Units = "");

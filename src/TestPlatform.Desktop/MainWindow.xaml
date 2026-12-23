@@ -46,6 +46,7 @@
      <MenuItem Header="文件(_F)">
       <MenuItem Header="新建序列文件" Click="NewFile" InputGestureText="Ctrl+N"/>
       <MenuItem Header="打开…" Click="Open" InputGestureText="Ctrl+O"/>
+      <MenuItem Header="保存(_S)" Click="SaveCurrent" InputGestureText="Ctrl+S"/>
       <MenuItem Header="另存为…" Click="Save" InputGestureText="Ctrl+Shift+S"/>
       <Separator/><MenuItem Header="关闭当前文件" Click="CloseCurrent" InputGestureText="Ctrl+W"/>
       <MenuItem Header="退出" Click="CloseWindow"/>
@@ -71,6 +72,7 @@
       <StackPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource Tool}"/></StackPanel.Resources>
       <Button ToolTip="新建 (Ctrl+N)" Content="&#xE7C3;" Click="NewFile"/>
       <Button ToolTip="打开文件 (Ctrl+O)" Content="&#xE8E5;" Click="Open"/>
+      <Button ToolTip="保存 (Ctrl+S)" Content="&#xE74E;" Click="SaveCurrent"/>
       <Button ToolTip="另存为 (Ctrl+Shift+S)" Content="&#xE792;" Click="Save"/>
       <Border Style="{StaticResource Rule}"/>
       <Button ToolTip="新增子序列" Content="&#xE710;" Click="AddSequence"/>

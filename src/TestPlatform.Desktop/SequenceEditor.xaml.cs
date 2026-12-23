@@ -26,6 +26,8 @@ public partial class SequenceEditor : Grid
         InitializeComponent();
         Children.Clear();
         BuildPalette();
+        ConnectVariableMenu();
+        ConnectStepMenu();
         Modules.ItemsSource = station.Plugins.Keys;
         PathName = path;
         file = path == null ? $"未命名 {untitled}.seq.json" : System.IO.Path.GetFileName(path);
@@ -113,23 +115,7 @@ public partial class SequenceEditor : Grid
     {
         if (Sequence is not { } seq) return;
         StepTitle = "步骤树   /   " + (seq["name"]?.ToString() ?? "MainSequence");
-        Variables.Items.Clear();
-        void Group(string title, JsonNode? values)
-        {
-            var group = new TreeViewItem { Header = title, IsExpanded = true, Padding = new(3) };
-            Variables.Items.Add(group);
-            if (values is not JsonObject map) return;
-            foreach (var pair in map)
-            {
-                var value = pair.Value?.ToString() ?? "null";
-                var line = new StackPanel { Orientation = Orientation.Horizontal };
-                line.Children.Add(new TextBlock { Text = pair.Key, Width = 95, ToolTip = pair.Key, TextTrimming = TextTrimming.CharacterEllipsis });
-                line.Children.Add(new TextBlock { Text = value, ToolTip = value, Foreground = Brushes.Teal });
-                group.Items.Add(new TreeViewItem { Header = line, Padding = new(2) });
-            }
-        }
-        Group("Locals", seq["locals"]);
-        Group("FileGlobals", document!["fileGlobals"]);
+        RefreshVariables();
         var main = seq["main"] as JsonArray;
         RefreshSteps(main?.FirstOrDefault()?.AsObject());
     }
@@ -217,14 +203,21 @@ public partial class SequenceEditor : Grid
                     ? $"{limits["low"]} … {limits["high"]} {limits["units"]}"
                     : (step["moduleKey"] ?? step["target"] ?? step["postExpression"])?.ToString() ?? "";
         var displayType = flowKind.HasValue ? $"Flow: {flowKind.Value}" : typeText;
-        var cells = new[] { step["name"]?.ToString() ?? "", displayType, details };
+        var runMode = step["runMode"]?.ToString();
+        var nameText = step["name"]?.ToString() ?? "";
+        if (!string.IsNullOrEmpty(runMode) && runMode != "Normal")
+            nameText = $"[{runMode}] {nameText}";
+        var cells = new[] { nameText, displayType, details };
         int indent = Math.Max(0, depth) * 18;
         for (int i = 0; i < 3; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new(i == 0 ? 4 : 3, GridUnitType.Star) });
             var cell = new TextBlock { Text = cells[i], ToolTip = cells[i], TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new(i == 0 ? 27 + indent : 0,0,5,0),
-                Foreground = i == 1 ? (flowKind.HasValue ? Brushes.SaddleBrown : Brushes.Teal) : Brushes.Black };
+                Foreground = i == 1 ? (flowKind.HasValue ? Brushes.SaddleBrown : Brushes.Teal)
+                    : i == 0 && runMode == "ForcePass" ? Brushes.SeaGreen
+                    : i == 0 && runMode == "ForceFail" ? Brushes.Firebrick
+                    : Brushes.Black };
             Grid.SetColumn(cell, i);
             grid.Children.Add(cell);
         }
@@ -236,7 +229,7 @@ public partial class SequenceEditor : Grid
             grid.Children.Add(icon);
         }
         item.Header = grid;
-        item.Opacity = step["enabled"]?.GetValue<bool>() == false ? .55 : 1;
+        item.Opacity = step["enabled"]?.GetValue<bool>() == false || runMode == "Skip" ? .55 : 1;
     }
 
     void SelectStep(object sender, RoutedPropertyChangedEventArgs<object> e)
@@ -434,8 +427,71 @@ public partial class SequenceEditor : Grid
             Field("下限", "low", 96, limits, isDouble: true);
             Field("上限", "high", 96, limits, isDouble: true);
         }
+        // Run Mode
+        {
+            var modePanel = new StackPanel { Width = 135, Margin = new(4,0,9,8) };
+            modePanel.Children.Add(new TextBlock { Text = "运行模式", Foreground = Brushes.SlateGray });
+            var modes = flowKind.HasValue && FlowGraph.IsStructuralMidOrEnd(flowKind.Value)
+                ? new[] { "Normal", "ForcePass", "ForceFail" }
+                : new[] { "Normal", "Skip", "ForcePass", "ForceFail" };
+            var modeBox = new ComboBox { ItemsSource = modes, SelectedItem = step["runMode"]?.ToString() ?? "Normal", Padding = new(5), Margin = new(0,3,0,0) };
+            modeBox.SelectionChanged += (_, _) =>
+            {
+                var sel = modeBox.SelectedItem?.ToString();
+                if (string.IsNullOrEmpty(sel) || sel == "Normal") step.Remove("runMode");
+                else step["runMode"] = sel;
+                Changed();
+            };
+            modePanel.Children.Add(modeBox);
+            Properties.Children.Add(modePanel);
+        }
+        if (!flowKind.HasValue && typeName != "Label")
+        {
+            // OnFail + conditional target
+            var failPanel = new StackPanel { Width = 140, Margin = new(4,0,9,8) };
+            failPanel.Children.Add(new TextBlock { Text = "失败后动作", Foreground = Brushes.SlateGray });
+            var failBox = new ComboBox { ItemsSource = new[] { "NextStep", "GotoCleanup", "Terminate", "GotoStep" }, SelectedItem = step["onFail"]?.ToString() ?? "NextStep", Padding = new(5), Margin = new(0,3,0,0) };
+            var targetPanel = new StackPanel { Width = 220, Margin = new(4,0,9,8), Visibility = step["onFail"]?.ToString() == "GotoStep" ? Visibility.Visible : Visibility.Collapsed };
+            targetPanel.Children.Add(new TextBlock { Text = "失败跳转目标", Foreground = Brushes.SlateGray });
+            int curIdx = sectionSteps?.IndexOf(step) ?? -1;
+            var laterTargets = (sectionSteps?.OfType<JsonObject>() ?? [])
+                .Skip(curIdx + 1)
+                .Select(s => new { Id = s["id"]?.ToString() ?? "", Label = $"{s["name"]} ({s["id"]})" })
+                .ToList();
+            var targetBox = new ComboBox { ItemsSource = laterTargets, DisplayMemberPath = "Label", SelectedValuePath = "Id", SelectedValue = step["onFailTargetStepId"]?.ToString(), Padding = new(5), Margin = new(0,3,0,0) };
+            targetBox.SelectionChanged += (_, _) =>
+            {
+                if (targetBox.SelectedValue is string tid) step["onFailTargetStepId"] = tid;
+                else step.Remove("onFailTargetStepId");
+                Changed();
+            };
+            targetPanel.Children.Add(targetBox);
+            failBox.SelectionChanged += (_, _) =>
+            {
+                var sel = failBox.SelectedItem?.ToString() ?? "NextStep";
+                if (sel == "NextStep") { step.Remove("onFail"); step.Remove("onFailTargetStepId"); }
+                else step["onFail"] = sel;
+                targetPanel.Visibility = sel == "GotoStep" ? Visibility.Visible : Visibility.Collapsed;
+                Changed();
+            };
+            failPanel.Children.Add(failBox);
+            Properties.Children.Add(failPanel);
+            Properties.Children.Add(targetPanel);
+
+            Field("重试次数", "retryCount", 88, isInt: true);
+            Field("超时 (ms)", "timeoutMs", 105, isInt: true);
+            if (typeName is not ("SequenceCall" or "SyncBarrier"))
+                Field("共享锁名", "lockName", 140);
+        }
         Field("前置条件", "precondition", 215);
-        Field("后置表达式", "postExpression", 320);
+        Field("前置表达式", "preExpression", 215);
+        Field("后置表达式", "postExpression", 260);
+        if (!flowKind.HasValue && typeName != "Label")
+            Field("状态表达式", "statusExpression", 215);
+        if (!flowKind.HasValue && typeName is not ("Statement" or "Label" or "SyncBarrier"))
+            AddMapEditor("输入参数 (Inputs)", "inputs", step, Changed, parseTyped: true);
+        if (!flowKind.HasValue && typeName is not ("Statement" or "Label" or "SyncBarrier"))
+            AddMapEditor("输出映射 (OutputMappings)", "outputMappings", step, Changed, parseTyped: false);
         var enabled = new CheckBox { Content = "启用步骤", IsChecked = step["enabled"]?.GetValue<bool>() ?? true };
         if (flowKind.HasValue && FlowGraph.IsStructuralMidOrEnd(flowKind.Value))
         {
