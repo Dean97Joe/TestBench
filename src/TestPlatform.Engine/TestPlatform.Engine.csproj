@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  
+  <ItemGroup>
+    <ProjectReference Include="../../src/TestPlatform.Expressions/TestPlatform.Expressions.csproj" />
+    <ProjectReference Include="../../src/TestPlatform.Plugins/TestPlatform.Plugins.csproj" />
+    <ProjectReference Include="../../src/TestPlatform.Instruments/TestPlatform.Instruments.csproj" />
+    <ProjectReference Include="../../src/TestPlatform.Reporting/TestPlatform.Reporting.csproj" />
+    
+  </ItemGroup>
+  
+</Project>

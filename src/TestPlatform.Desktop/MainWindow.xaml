@@ -1,0 +1,52 @@
+<Window x:Class="TestPlatform.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="TestPlatform · 模拟工作站" Width="1280" Height="800" MinWidth="960" MinHeight="620" Background="#F2F5F8" FontFamily="Microsoft YaHei UI" FontSize="14" Foreground="#19354A" WindowStartupLocation="CenterScreen">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="14,7"/><Setter Property="Background" Value="#E4EDF4"/><Setter Property="Foreground" Value="#183750"/><Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="8,6"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <Style TargetType="TabItem"><Setter Property="Padding" Value="24,9"/></Style>
+ </Window.Resources>
+ <DockPanel>
+  <Border Background="#132F46" DockPanel.Dock="Top" Padding="24,16">
+   <DockPanel><TextBlock DockPanel.Dock="Right" Text="SIM   /   离线模拟" Foreground="#8EE3CB" VerticalAlignment="Center"/>
+    <TextBlock Foreground="White" FontSize="22" FontWeight="SemiBold" Text="TestPlatform   /   自动化测试"/></DockPanel>
+  </Border>
+  <TextBlock DockPanel.Dock="Bottom" Margin="22,10" Foreground="#405E72" x:Name="Info" TextWrapping="Wrap" MaxHeight="64"/>
+  <TabControl Margin="18,16,18,0">
+   <TabItem Header="工位看板">
+    <DockPanel Margin="16">
+     <DockPanel DockPanel.Dock="Top" Margin="4,4,4,16">
+      <TextBlock x:Name="Yield" DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"/>
+      <TextBlock Text="独立并行测试" FontSize="20" FontWeight="SemiBold"/>
+     </DockPanel>
+     <UniformGrid DockPanel.Dock="Top" Rows="1" Columns="2" x:Name="Cards"/>
+     <DockPanel DockPanel.Dock="Top" Margin="4,14,4,10">
+      <Button DockPanel.Dock="Right" Background="#AE303A" Foreground="White" Click="StopAll" Content="全部停止"/>
+      <Button DockPanel.Dock="Right" Click="ViewReports" Content="报告目录"/>
+      <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Text="执行记录   /   最近 500 条"/>
+     </DockPanel>
+     <ListBox x:Name="Log" Background="#F5F8FA" BorderThickness="0" Padding="10" ScrollViewer.HorizontalScrollBarVisibility="Auto"/>
+    </DockPanel>
+   </TabItem>
+   <TabItem Header="序列编辑" x:Name="Editor">
+    <DockPanel Margin="12">
+     <StackPanel Orientation="Horizontal" DockPanel.Dock="Top" Margin="0,0,0,10">
+      <Button Content="打开序列" Click="Open"/><Button Content="检查并更新预览" Click="Check"/><Button Content="另存为" Click="Save"/>
+      <TextBlock Text="看板使用当前草稿 · 启动前自动检查" VerticalAlignment="Center" Margin="16,0" Foreground="#405E72"/>
+     </StackPanel>
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="240"/><ColumnDefinition Width="6"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <DockPanel Background="#F0F4F7">
+       <TextBlock DockPanel.Dock="Top" Margin="12" FontWeight="Bold" Text="已加载模块"/>
+       <ItemsControl DockPanel.Dock="Top" Margin="12,0" x:Name="Modules"/>
+       <TextBlock DockPanel.Dock="Top" Margin="12" FontWeight="Bold" Text="序列预览"/>
+       <TreeView Background="Transparent" BorderThickness="0" x:Name="Tree"/>
+      </DockPanel>
+      <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch"/>
+      <TextBox x:Name="Draft" Grid.Column="2" AcceptsReturn="True" AcceptsTab="True" VerticalContentAlignment="Top" FontFamily="Consolas,Microsoft YaHei UI" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/>
+     </Grid>
+    </DockPanel>
+   </TabItem>
+  </TabControl>
+ </DockPanel>
+</Window>

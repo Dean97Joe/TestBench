@@ -1,0 +1,80 @@
+{
+  "schemaVersion": "1.0",
+  "name": "Batch",
+  "fileGlobals": {
+    "BoardRev": "V2.1"
+  },
+  "sequences": [
+    {
+      "name": "MainSequence",
+      "locals": {
+        "Vout": 0,
+        "Power": 0,
+        "SummaryLog": ""
+      },
+      "setup": [
+        {
+          "id": "s1",
+          "name": "电源上电 12V",
+          "type": "Action",
+          "moduleKey": "PowerSupply.SetOutput",
+          "inputs": {
+            "Voltage": 12,
+            "CurrentLimit": 2,
+            "Enable": true
+          },
+          "lockName": "PSU_01"
+        }
+      ],
+      "main": [
+        {
+          "id": "ready",
+          "type": "SyncBarrier",
+          "name": "等待全部工位上电",
+          "target": "PowerReady",
+          "timeoutMs": 5000
+        },
+        {
+          "id": "m1",
+          "name": "测量 5V 输出电压",
+          "type": "NumericLimit",
+          "moduleKey": "Dmm.MeasureDcVoltage",
+          "inputs": {
+            "Channel": 1
+          },
+          "outputMappings": {
+            "Value": "Locals.Vout"
+          },
+          "limits": {
+            "low": 4.9,
+            "high": 5.1,
+            "comparison": "GELE",
+            "units": "V"
+          },
+          "postExpression": "Locals.Vout = Step.Result.Numeric; Locals.Power = Locals.Vout * 1.5",
+          "lockName": "DMM_01",
+          "retryCount": 2,
+          "onFail": "GotoCleanup"
+        },
+        {
+          "id": "m2",
+          "name": "计算功率并拼接测试日志",
+          "type": "Statement",
+          "postExpression": "Locals.SummaryLog = Format(\"Vout={0:F2}V, Power={1:F2}W\", Locals.Vout, Locals.Power)"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "c1",
+          "name": "关闭电源输出",
+          "type": "Action",
+          "moduleKey": "PowerSupply.SetOutput",
+          "inputs": {
+            "Enable": false
+          },
+          "lockName": "PSU_01"
+        }
+      ]
+    }
+  ]
+}

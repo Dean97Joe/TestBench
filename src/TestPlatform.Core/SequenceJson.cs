@@ -1,0 +1,57 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+namespace TestPlatform;
+
+public static class SequenceJson
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter(null, false) }
+    };
+    public static string Sample => Path.Combine(AppContext.BaseDirectory, "PowerBoard_FT.seq.json");
+    public static SequenceFile Parse(string json)
+    {
+        var file = JsonSerializer.Deserialize<SequenceFile>(json, Options) ?? throw new InvalidDataException("空序列");
+        if (file.SchemaVersion != "1.0" || file.Sequences.All(s => s.Name != "MainSequence")) throw new InvalidDataException("要求 1.0 和 MainSequence");
+        var names = file.Sequences.ToDictionary(s => s.Name);
+        if (!names["MainSequence"].Main.Any(s=>s.Enabled)) throw new InvalidDataException("Main 需要至少一个启用步骤");
+        HashSet<string> visiting=[], visited=[];
+        void CheckCalls(string name)
+        {
+            if (visiting.Count>=24 || !visiting.Add(name)) throw new InvalidDataException("子序列递归或过深 "+name);
+            var node=names[name];
+            foreach(var call in node.Setup.Concat(node.Main).Concat(node.Cleanup).Where(s=>s.Type==StepType.SequenceCall))
+                if(!visited.Contains(call.Target!)) CheckCalls(call.Target!);
+            visiting.Remove(name);
+            visited.Add(name);
+        }
+        foreach (var seq in file.Sequences)
+        {
+            HashSet<string> ids = [];
+            foreach (var section in new[] { seq.Setup, seq.Main, seq.Cleanup })
+                foreach (var s in section)
+                {
+                    if (!ids.Add(s.Id) || string.IsNullOrWhiteSpace(s.Id) || string.IsNullOrWhiteSpace(s.Name)) throw new InvalidDataException("重复 ID 或缺名称 " + s.Name);
+                    if (s.TimeoutMs <= 0 || s.LockTimeoutMs <= 0 || s.RetryCount is < 0 or > 100) throw new InvalidDataException("超时或重试次数无效 " + s.Name);
+                    if (s.Type == StepType.FlowControl) throw new InvalidDataException("尚未支持 FlowControl");
+                    if (s.Type == StepType.SequenceCall && (!names.ContainsKey(s.Target ?? "") || s.LockName != null)) throw new InvalidDataException("子序列目标无效或调用层持锁");
+                    if (s.Type == StepType.SyncBarrier && (string.IsNullOrWhiteSpace(s.Target) || s.LockName != null)) throw new InvalidDataException("汇合点需提供名称且禁止持锁");
+                    if (s.Type is StepType.NumericLimit or StepType.MultipleNumeric && s.StatusExpression == null)
+                    {
+                        var l = s.Limits ?? throw new InvalidDataException(s.Name + " 缺限值");
+                        if (l.Low == null || l.Comparison is not ("GELE" or "GTLT" or "EQ") || l.Comparison != "EQ" && (l.High == null || l.High < l.Low))
+                            throw new InvalidDataException("限值无效 " + s.Name);
+                    }
+                    if (s.OnFail == PostActionType.GotoStep && section.FindIndex(x => x.Id == s.OnFailTargetStepId) <= section.IndexOf(s))
+                        throw new InvalidDataException("失败仅可跳至本段后续步骤");
+                    if (section == seq.Cleanup && s.Type == StepType.SyncBarrier) throw new InvalidDataException("清理禁止同步等待");
+                }
+        }
+        foreach(var name in names.Keys) if(!visited.Contains(name)) CheckCalls(name);
+        return file;
+    }
+}
+

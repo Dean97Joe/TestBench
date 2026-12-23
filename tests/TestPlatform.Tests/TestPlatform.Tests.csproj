@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><GenerateProgramFile>false</GenerateProgramFile><OutputType>Exe</OutputType></PropertyGroup>
+  
+  <ItemGroup>
+    <ProjectReference Include="../../src/TestPlatform.Engine/TestPlatform.Engine.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../plugins/TestPlatform.Demo/TestPlatform.Demo.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../../samples/*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="StageDemo" AfterTargets="Build">
+    <Copy SourceFiles="../../plugins/TestPlatform.Demo/bin/$(Configuration)/net10.0/TestPlatform.Demo.dll" DestinationFolder="$(TargetDir)plugins/TestPlatform.Demo" />
+  </Target>
+</Project>
+
