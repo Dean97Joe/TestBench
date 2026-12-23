@@ -1,0 +1,194 @@
+{
+  "schemaVersion": "1.0",
+  "name": "FlowControl_Demo.seq.json",
+  "fileGlobals": {
+    "Mode": "AUTO"
+  },
+  "sequences": [
+    {
+      "name": "MainSequence",
+      "locals": {
+        "Count": 0.0,
+        "Sum": 0.0,
+        "Items": [10.0, 20.0, 30.0],
+        "Item": 0.0,
+        "Index": 0.0,
+        "Voltage": 0.0,
+        "SweepHits": 0.0,
+        "Branch": "",
+        "SelectResult": "",
+        "Summary": ""
+      },
+      "setup": [
+        {
+          "id": "s1",
+          "name": "初始化上电",
+          "type": "Action",
+          "moduleKey": "PowerSupply.SetOutput",
+          "inputs": { "Voltage": 12.0, "CurrentLimit": 2.0, "Enable": true },
+          "lockName": "PSU_01"
+        }
+      ],
+      "main": [
+        {
+          "id": "f1",
+          "name": "For 累加 1..5 (跳过 3)",
+          "type": "FlowControl",
+          "flow": {
+            "kind": "For",
+            "initExpression": "Locals.Count = 1",
+            "condition": "Locals.Count <= 5",
+            "incrementExpression": "Locals.Count += 1"
+          }
+        },
+        {
+          "id": "f2",
+          "name": "If 等于 3 则 Continue",
+          "type": "FlowControl",
+          "flow": { "kind": "If", "condition": "Locals.Count == 3" }
+        },
+        {
+          "id": "f3",
+          "name": "Continue",
+          "type": "FlowControl",
+          "flow": { "kind": "Continue" }
+        },
+        {
+          "id": "f4",
+          "name": "End If",
+          "type": "FlowControl",
+          "flow": { "kind": "End" }
+        },
+        {
+          "id": "f5",
+          "name": "累加 Sum",
+          "type": "Statement",
+          "postExpression": "Locals.Sum += Locals.Count"
+        },
+        {
+          "id": "f6",
+          "name": "End For",
+          "type": "FlowControl",
+          "flow": { "kind": "End" }
+        },
+        {
+          "id": "fe1",
+          "name": "For Each 遍历数组",
+          "type": "FlowControl",
+          "flow": {
+            "kind": "ForEach",
+            "collectionExpression": "Locals.Items",
+            "itemVariable": "Locals.Item",
+            "indexVariable": "Locals.Index"
+          }
+        },
+        {
+          "id": "fe2",
+          "name": "累加数组元素",
+          "type": "Statement",
+          "postExpression": "Locals.Sum += Locals.Item"
+        },
+        {
+          "id": "fe3",
+          "name": "End ForEach",
+          "type": "FlowControl",
+          "flow": { "kind": "End" }
+        },
+        {
+          "id": "sw1",
+          "name": "Sweep Loop 3.0V..5.0V",
+          "type": "FlowControl",
+          "flow": {
+            "kind": "SweepLoop",
+            "variable": "Locals.Voltage",
+            "startExpression": "3.0",
+            "stopExpression": "5.0",
+            "stepExpression": "1.0"
+          }
+        },
+        {
+          "id": "sw2",
+          "name": "统计扫描点",
+          "type": "Statement",
+          "postExpression": "Locals.SweepHits += 1"
+        },
+        {
+          "id": "sw3",
+          "name": "End SweepLoop",
+          "type": "FlowControl",
+          "flow": { "kind": "End" }
+        },
+        {
+          "id": "sel1",
+          "name": "Select 运行模式",
+          "type": "FlowControl",
+          "flow": { "kind": "Select", "condition": "FileGlobals.Mode" }
+        },
+        {
+          "id": "sel2",
+          "name": "Case AUTO",
+          "type": "FlowControl",
+          "flow": { "kind": "Case", "condition": "\"AUTO\"" }
+        },
+        {
+          "id": "sel3",
+          "name": "记录 AUTO 模式",
+          "type": "Statement",
+          "postExpression": "Locals.SelectResult = \"AUTO_OK\""
+        },
+        {
+          "id": "sel4",
+          "name": "Case Default",
+          "type": "FlowControl",
+          "flow": { "kind": "Case", "isDefault": true }
+        },
+        {
+          "id": "sel5",
+          "name": "记录默认模式",
+          "type": "Statement",
+          "postExpression": "Locals.SelectResult = \"OTHER\""
+        },
+        {
+          "id": "sel6",
+          "name": "End Select",
+          "type": "FlowControl",
+          "flow": { "kind": "End" }
+        },
+        {
+          "id": "g1",
+          "name": "Goto 汇总标签",
+          "type": "FlowControl",
+          "target": "lbl_done",
+          "flow": { "kind": "Goto" }
+        },
+        {
+          "id": "g_skip",
+          "name": "被跳过的步骤",
+          "type": "Statement",
+          "postExpression": "Locals.Branch = \"SHOULD_NOT_RUN\""
+        },
+        {
+          "id": "lbl_done",
+          "name": "汇总锚点",
+          "type": "Label"
+        },
+        {
+          "id": "done1",
+          "name": "生成汇总",
+          "type": "Statement",
+          "postExpression": "Locals.Summary = Format(\"Sum={0},Sweep={1},Mode={2}\", Locals.Sum, Locals.SweepHits, Locals.SelectResult)"
+        }
+      ],
+      "cleanup": [
+        {
+          "id": "c1",
+          "name": "关闭电源输出",
+          "type": "Action",
+          "moduleKey": "PowerSupply.SetOutput",
+          "inputs": { "Enable": false },
+          "lockName": "PSU_01"
+        }
+      ]
+    }
+  ]
+}

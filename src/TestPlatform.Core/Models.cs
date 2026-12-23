@@ -9,8 +9,32 @@ public enum StepType
     StringValue,      // 字符串精确/正则匹配
     SequenceCall,     // 调用子序列
     Statement,        // 纯表达式赋值与计算步骤（无需调用插件）
-    FlowControl,      // If / Else / For / Label / Goto
+    FlowControl,      // If / Else / For / Select / Goto / End 等
+    Label,            // 无副作用跳转锚点
     SyncBarrier       // 多工位 Batch 汇合点
+}
+public enum FlowKind
+{
+    If, ElseIf, Else,
+    Select, Case,
+    For, ForEach, While, DoWhile, SweepLoop,
+    Break, Continue, Goto, End
+}
+public sealed class FlowSpec
+{
+    [System.Text.Json.Serialization.JsonRequired] public FlowKind Kind { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? Condition { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? InitExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? IncrementExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? CollectionExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? ItemVariable { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? IndexVariable { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? Variable { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? StartExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? StopExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public string? StepExpression { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public bool? IsDefault { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public int? MaxIterations { get; set; }
 }
 public enum StepStatus { NotRun, Running, Passed, Failed, Skipped, Error, Terminated }
 public enum PostActionType { NextStep, GotoStep, GotoCleanup, Terminate }
@@ -55,6 +79,8 @@ public sealed class StepDefinition
     public int LockTimeoutMs { get; set; } = 5_000;
     public PostActionType OnFail { get; set; } = PostActionType.NextStep;
     public string? OnFailTargetStepId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FlowSpec? Flow { get; set; }
 }
 public sealed record LimitSpec(
     double? Low, double? High, string Comparison = "GELE", string Units = "");

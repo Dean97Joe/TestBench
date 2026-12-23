@@ -63,6 +63,17 @@ public sealed class Expressions : IExpressionEngine
         foreach (var input in step.Inputs.Values)
             if (Variables.ConvertValue(input) is string s && s.StartsWith("${") && s.EndsWith('}'))
                 new Parser(s[2..^1], Symbol).Compile(false);
+        if (step.Flow is { } f)
+        {
+            if (f.Condition != null && !(f.Kind == FlowKind.Case && f.IsDefault == true))
+                new Parser(f.Condition, Symbol).Compile(false);
+            foreach (var exprText in new[] { f.StartExpression, f.StopExpression, f.StepExpression, f.CollectionExpression })
+                if (exprText != null) new Parser(exprText, Symbol).Compile(false);
+            foreach (var stmtText in new[] { f.InitExpression, f.IncrementExpression })
+                if (stmtText != null) new Parser(stmtText, Symbol).Compile(true);
+            foreach (var varName in new[] { f.ItemVariable, f.IndexVariable, f.Variable })
+                if (!string.IsNullOrWhiteSpace(varName)) Symbol(varName, true);
+        }
     }
     sealed class Parser
     {
@@ -158,7 +169,7 @@ public sealed class Expressions : IExpressionEngine
             ("Round", 2) => Math.Round(Number(a[0]), (int)Number(a[1])),
             ("Sqrt", 1) => Math.Sqrt(Number(a[0])),
             ("Trim", 1) => ((string)a[0]!).Trim(),
-            ("Len", 1) => (double)((string)a[0]!).Length,
+            ("Len", 1) => a[0] is Array arr ? (double)arr.Length : (double)((string)a[0]!).Length,
             ("Iif", 3) => Bool(a[0]) ? a[1] : a[2],
             _ => throw new InvalidDataException(name + " 参数错误")
         };

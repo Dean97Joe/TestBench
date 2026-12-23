@@ -150,11 +150,19 @@ public partial class SequenceEditor : Grid
             Steps.Items.Add(header);
             if (name == section && focus == null) selection = header;
             if (list == null) continue;
-            foreach (var node in list)
+            var entries = list.Select(n =>
             {
-                var step = node!.AsObject();
+                var st = n!.AsObject();
+                var t = Enum.TryParse<StepType>(st["type"]?.ToString(), true, out var parsed) ? parsed : StepType.Action;
+                FlowKind? fk = st["flow"]?["kind"]?.ToString() is string ks && Enum.TryParse<FlowKind>(ks, true, out var pfk) ? pfk : null;
+                return (t, fk);
+            }).ToList();
+            var depths = FlowGraph.ComputeDepths(entries);
+            for (int idx = 0; idx < list.Count; idx++)
+            {
+                var step = list[idx]!.AsObject();
                 var item = new TreeViewItem { Tag = new Row(name, step), FontWeight = FontWeights.Normal };
-                UpdateRow(item, step);
+                UpdateRow(item, step, depths[idx], list);
                 header.Items.Add(item);
                 if (ReferenceEquals(step, focus)) selection = item;
                 count++;
@@ -170,26 +178,61 @@ public partial class SequenceEditor : Grid
         Updated?.Invoke();
     }
 
-    static void UpdateRow(TreeViewItem item, JsonObject step)
+    static string FlowSummary(JsonObject step, FlowKind kind, JsonArray? sectionSteps)
+    {
+        var flow = step["flow"] as JsonObject;
+        return kind switch
+        {
+            FlowKind.If or FlowKind.ElseIf or FlowKind.While or FlowKind.DoWhile or FlowKind.Select =>
+                flow?["condition"]?.ToString() ?? "",
+            FlowKind.Case => flow?["isDefault"]?.GetValue<bool>() == true ? "Default" : flow?["condition"]?.ToString() ?? "",
+            FlowKind.For => string.Join("; ", new[] { flow?["initExpression"]?.ToString(), flow?["condition"]?.ToString(), flow?["incrementExpression"]?.ToString() }.Where(x => !string.IsNullOrWhiteSpace(x))),
+            FlowKind.ForEach => $"{flow?["itemVariable"]} in {flow?["collectionExpression"]}",
+            FlowKind.SweepLoop => $"{flow?["variable"]}: {flow?["startExpression"]} .. {flow?["stopExpression"]} ({flow?["stepExpression"]})",
+            FlowKind.Goto => FormatGotoTarget(step["target"]?.ToString(), sectionSteps),
+            _ => ""
+        };
+    }
+
+    static string FormatGotoTarget(string? targetId, JsonArray? sectionSteps)
+    {
+        if (string.IsNullOrWhiteSpace(targetId)) return "";
+        var target = sectionSteps?.OfType<JsonObject>().FirstOrDefault(s => s["id"]?.ToString() == targetId);
+        return target == null ? $"-> {targetId}" : $"-> {target["name"]}";
+    }
+
+    static void UpdateRow(TreeViewItem item, JsonObject step, int depth = 0, JsonArray? sectionSteps = null)
     {
         var grid = new Grid();
-        var details = step["limits"] is JsonObject limits
-            ? $"{limits["low"]} … {limits["high"]} {limits["units"]}"
-            : (step["moduleKey"] ?? step["target"] ?? step["postExpression"])?.ToString() ?? "";
-        var cells = new[] { step["name"]?.ToString() ?? "", step["type"]?.ToString() ?? "", details };
+        var typeText = step["type"]?.ToString() ?? "";
+        bool hasType = Enum.TryParse<StepType>(typeText, true, out var kind);
+        FlowKind? flowKind = hasType && kind == StepType.FlowControl
+            && step["flow"]?["kind"]?.ToString() is string fk && Enum.TryParse<FlowKind>(fk, true, out var parsedFk)
+            ? parsedFk : null;
+        var details = flowKind.HasValue
+            ? FlowSummary(step, flowKind.Value, sectionSteps)
+            : hasType && kind == StepType.Label
+                ? ""
+                : step["limits"] is JsonObject limits
+                    ? $"{limits["low"]} … {limits["high"]} {limits["units"]}"
+                    : (step["moduleKey"] ?? step["target"] ?? step["postExpression"])?.ToString() ?? "";
+        var displayType = flowKind.HasValue ? $"Flow: {flowKind.Value}" : typeText;
+        var cells = new[] { step["name"]?.ToString() ?? "", displayType, details };
+        int indent = Math.Max(0, depth) * 18;
         for (int i = 0; i < 3; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new(i == 0 ? 4 : 3, GridUnitType.Star) });
             var cell = new TextBlock { Text = cells[i], ToolTip = cells[i], TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new(i == 0 ? 27 : 0,0,5,0), Foreground = i == 1 ? Brushes.Teal : Brushes.Black };
+                Margin = new(i == 0 ? 27 + indent : 0,0,5,0),
+                Foreground = i == 1 ? (flowKind.HasValue ? Brushes.SaddleBrown : Brushes.Teal) : Brushes.Black };
             Grid.SetColumn(cell, i);
             grid.Children.Add(cell);
         }
-        if (Enum.TryParse<StepType>(cells[1], true, out var kind))
+        if (hasType)
         {
-            var icon = StepIcon(kind);
+            var icon = flowKind.HasValue ? FlowIcon(flowKind.Value) : StepIcon(kind);
             icon.HorizontalAlignment = HorizontalAlignment.Left;
-            icon.Margin = new(6,0,0,0);
+            icon.Margin = new(6 + indent,0,0,0);
             grid.Children.Add(icon);
         }
         item.Header = grid;
@@ -206,37 +249,173 @@ public partial class SequenceEditor : Grid
             Properties.Children.Add(new TextBlock { Text = "双击步骤类型即可插入，选中步骤可编辑属性。", Foreground = Brushes.SlateGray });
             return;
         }
-        SettingsTitle.Text = $"{step["type"]}    /    {step["id"]}";
+        var sectionSteps = step.Parent as JsonArray;
+        int currentDepth = 0;
+        if (sectionSteps != null)
+        {
+            var entries = sectionSteps.Select(n =>
+            {
+                var st = n!.AsObject();
+                var t = Enum.TryParse<StepType>(st["type"]?.ToString(), true, out var parsed) ? parsed : StepType.Action;
+                FlowKind? fk = st["flow"]?["kind"]?.ToString() is string ks && Enum.TryParse<FlowKind>(ks, true, out var pfk) ? pfk : null;
+                return (t, fk);
+            }).ToList();
+            int idx = sectionSteps.IndexOf(step);
+            if (idx >= 0) currentDepth = FlowGraph.ComputeDepths(entries)[idx];
+        }
+        var typeName = step["type"]?.ToString() ?? "";
+        FlowKind? flowKind = typeName == "FlowControl"
+            && step["flow"]?["kind"]?.ToString() is string fkStr && Enum.TryParse<FlowKind>(fkStr, true, out var parsedKind)
+            ? parsedKind : null;
+        SettingsTitle.Text = flowKind.HasValue
+            ? $"FlowControl ({flowKind.Value})    /    {step["id"]}"
+            : $"{typeName}    /    {step["id"]}";
         void Changed()
         {
             WriteDraft();
-            UpdateRow(item, step);
+            UpdateRow(item, step, currentDepth, sectionSteps);
         }
-        void Field(string title, string key, int width = 185, JsonObject? limits = null)
+        void Field(string title, string key, int width = 185, JsonObject? targetObj = null, bool isDouble = false, bool isInt = false)
         {
             var field = new StackPanel { Width = width, Margin = new(4,0,9,8) };
             field.Children.Add(new TextBlock { Text = title, Foreground = Brushes.SlateGray });
-            var input = new TextBox { Text = (limits ?? step)[key]?.ToString() ?? "", Padding = new(5), Margin = new(0,3,0,0) };
+            var input = new TextBox { Text = (targetObj ?? step)[key]?.ToString() ?? "", Padding = new(5), Margin = new(0,3,0,0) };
             input.TextChanged += (_, _) =>
             {
-                if (limits != null)
+                var container = targetObj ?? step;
+                if (isDouble)
                 {
                     if (double.TryParse(input.Text, System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
-                        limits[key] = number;
-                    else if (input.Text.Length == 0) limits.Remove(key);
-                    else limits[key] = input.Text;
+                        container[key] = number;
+                    else if (input.Text.Length == 0) container.Remove(key);
+                    else container[key] = input.Text;
                 }
-                else if (input.Text.Length == 0 && key != "name") step.Remove(key);
-                else step[key] = input.Text;
+                else if (isInt)
+                {
+                    if (int.TryParse(input.Text, System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var number))
+                        container[key] = number;
+                    else if (input.Text.Length == 0) container.Remove(key);
+                    else container[key] = input.Text;
+                }
+                else if (input.Text.Length == 0 && key != "name") container.Remove(key);
+                else container[key] = input.Text;
                 Changed();
             };
             field.Children.Add(input);
             Properties.Children.Add(field);
         }
         Field("步骤名称", "name", 215);
-        if (step["type"]?.ToString() == "SequenceCall") Field("目标序列", "target");
-        else if (step["type"]?.ToString() != "Statement")
+        if (flowKind.HasValue)
+        {
+            var flowObj = (step["flow"] ??= new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["kind"] = flowKind.Value.ToString() }).AsObject();
+            switch (flowKind.Value)
+            {
+                case FlowKind.If:
+                case FlowKind.ElseIf:
+                case FlowKind.While:
+                case FlowKind.DoWhile:
+                    Field("条件表达式", "condition", 280, flowObj);
+                    if (flowKind.Value is FlowKind.While or FlowKind.DoWhile)
+                        Field("最大迭代次数", "maxIterations", 120, flowObj, isInt: true);
+                    break;
+                case FlowKind.Select:
+                    Field("判断表达式", "condition", 280, flowObj);
+                    break;
+                case FlowKind.Case:
+                {
+                    var condPanel = new StackPanel { Width = 240, Margin = new(4,0,9,8) };
+                    condPanel.Children.Add(new TextBlock { Text = "匹配值表达式", Foreground = Brushes.SlateGray });
+                    var condInput = new TextBox
+                    {
+                        Text = flowObj["condition"]?.ToString() ?? "",
+                        Padding = new(5), Margin = new(0,3,0,0),
+                        IsEnabled = flowObj["isDefault"]?.GetValue<bool>() != true
+                    };
+                    condInput.TextChanged += (_, _) =>
+                    {
+                        if (condInput.Text.Length == 0) flowObj.Remove("condition");
+                        else flowObj["condition"] = condInput.Text;
+                        Changed();
+                    };
+                    condPanel.Children.Add(condInput);
+                    Properties.Children.Add(condPanel);
+
+                    var defPanel = new StackPanel { Width = 140, Margin = new(4,0,9,8), VerticalAlignment = VerticalAlignment.Bottom };
+                    var defCheck = new CheckBox
+                    {
+                        Content = "默认分支 (Default)",
+                        IsChecked = flowObj["isDefault"]?.GetValue<bool>() == true,
+                        Margin = new(0, 0, 0, 6)
+                    };
+                    defCheck.Click += (_, _) =>
+                    {
+                        bool isDef = defCheck.IsChecked == true;
+                        if (isDef) { flowObj["isDefault"] = true; flowObj.Remove("condition"); }
+                        else { flowObj.Remove("isDefault"); if (!string.IsNullOrEmpty(condInput.Text)) flowObj["condition"] = condInput.Text; }
+                        condInput.IsEnabled = !isDef;
+                        Changed();
+                    };
+                    defPanel.Children.Add(defCheck);
+                    Properties.Children.Add(defPanel);
+                    break;
+                }
+                case FlowKind.For:
+                    Field("初始化语句", "initExpression", 220, flowObj);
+                    Field("条件表达式", "condition", 220, flowObj);
+                    Field("步进语句", "incrementExpression", 220, flowObj);
+                    Field("最大迭代次数", "maxIterations", 120, flowObj, isInt: true);
+                    break;
+                case FlowKind.ForEach:
+                    Field("集合表达式", "collectionExpression", 220, flowObj);
+                    Field("元素变量", "itemVariable", 185, flowObj);
+                    Field("索引变量(可选)", "indexVariable", 185, flowObj);
+                    Field("最大迭代次数", "maxIterations", 120, flowObj, isInt: true);
+                    break;
+                case FlowKind.SweepLoop:
+                    Field("扫描变量", "variable", 185, flowObj);
+                    Field("起始值", "startExpression", 110, flowObj);
+                    Field("终止值", "stopExpression", 110, flowObj);
+                    Field("步长", "stepExpression", 110, flowObj);
+                    Field("最大迭代次数", "maxIterations", 120, flowObj, isInt: true);
+                    break;
+                case FlowKind.Goto:
+                {
+                    var panel = new StackPanel { Width = 260, Margin = new(4,0,9,8) };
+                    panel.Children.Add(new TextBlock { Text = "目标步骤", Foreground = Brushes.SlateGray });
+                    var selfId = step["id"]?.ToString();
+                    var targets = (sectionSteps?.OfType<JsonObject>() ?? [])
+                        .Where(s => s["id"]?.ToString() != selfId)
+                        .Select(s => new
+                        {
+                            Id = s["id"]?.ToString() ?? "",
+                            Label = (s["type"]?.ToString() == "Label" ? "[Label] " : "") + $"{s["name"]} ({s["id"]})"
+                        })
+                        .ToList();
+                    var combo = new ComboBox
+                    {
+                        ItemsSource = targets,
+                        DisplayMemberPath = "Label",
+                        SelectedValuePath = "Id",
+                        SelectedValue = step["target"]?.ToString(),
+                        Padding = new(5), Margin = new(0,3,0,0)
+                    };
+                    combo.SelectionChanged += (_, _) =>
+                    {
+                        if (combo.SelectedValue is string targetId) step["target"] = targetId;
+                        else step.Remove("target");
+                        Changed();
+                    };
+                    panel.Children.Add(combo);
+                    Properties.Children.Add(panel);
+                    Field("最大跳转次数", "maxIterations", 120, flowObj, isInt: true);
+                    break;
+                }
+            }
+        }
+        else if (typeName == "SequenceCall") Field("目标序列", "target");
+        else if (typeName is not ("Statement" or "Label"))
         {
             var panel = new StackPanel { Width = 235, Margin = new(4,0,9,8) };
             panel.Children.Add(new TextBlock { Text = "模块", Foreground = Brushes.SlateGray });
@@ -252,12 +431,18 @@ public partial class SequenceEditor : Grid
         }
         if (step["limits"] is JsonObject limits)
         {
-            Field("下限", "low", 96, limits);
-            Field("上限", "high", 96, limits);
+            Field("下限", "low", 96, limits, isDouble: true);
+            Field("上限", "high", 96, limits, isDouble: true);
         }
         Field("前置条件", "precondition", 215);
         Field("后置表达式", "postExpression", 320);
         var enabled = new CheckBox { Content = "启用步骤", IsChecked = step["enabled"]?.GetValue<bool>() ?? true };
+        if (flowKind.HasValue && FlowGraph.IsStructuralMidOrEnd(flowKind.Value))
+        {
+            enabled.IsEnabled = false;
+            enabled.ToolTip = "结构步骤不允许单独禁用";
+            ToolTipService.SetShowOnDisabled(enabled, true);
+        }
         enabled.Click += (_, _) => { step["enabled"] = enabled.IsChecked == true; Changed(); };
         EnabledSetting.Content = enabled;
     }
@@ -272,10 +457,33 @@ public partial class SequenceEditor : Grid
             StepType.Action => ("\uE713", "#1471B6"),
             StepType.Statement => ("\uE943", "#167DA4"),
             StepType.SequenceCall => ("\uE8B5", "#357BC0"),
+            StepType.Label => ("\uE8EC", "#6A5ACD"),
+            StepType.FlowControl => ("\uE8AB", "#8B4513"),
             _ => ("\uE73E", "#078156")
         };
         return new TextBlock { FontFamily = new("Segoe MDL2 Assets"), Text = icon, Width = 23,
             VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)new BrushConverter().ConvertFromString(color)! };
+    }
+
+    static TextBlock FlowIcon(FlowKind kind)
+    {
+        var glyph = kind switch
+        {
+            FlowKind.If or FlowKind.ElseIf => "\uE8AB",
+            FlowKind.Else or FlowKind.Break => "\uE7A7",
+            FlowKind.For => "\uE895",
+            FlowKind.ForEach => "\uE8FD",
+            FlowKind.While => "\uE72C",
+            FlowKind.DoWhile => "\uE72B",
+            FlowKind.SweepLoop => "\uE8B1",
+            FlowKind.Continue or FlowKind.Goto => "\uE72A",
+            FlowKind.Select => "\uE8BC",
+            FlowKind.Case => "\uE76C",
+            FlowKind.End => "\uE71A",
+            _ => "\uE8AB"
+        };
+        return new TextBlock { FontFamily = new("Segoe MDL2 Assets"), Text = glyph, Width = 23,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.SaddleBrown };
     }
 
     void BuildPalette()
@@ -324,26 +532,35 @@ public partial class SequenceEditor : Grid
         Step(Palette.Items, "Sequence Call", StepType.SequenceCall);
         Step(Palette.Items, "Statement", StepType.Statement);
         Step(Palette.Items, "Property Loader", glyph: "\uE896", color: Brushes.SeaGreen);
-        Step(Palette.Items, "Label", glyph: "\uE8EC", color: Brushes.SlateBlue);
+        Step(Palette.Items, "Label", StepType.Label);
         Step(Palette.Items, "Message Popup", glyph: "\uE8BD", color: Brushes.SeaGreen);
         Step(Palette.Items, "Call Executable", glyph: "\uE756", color: Brushes.SeaGreen);
 
         var flow = Folder("Flow Control").Items;
-        void Flow(string name, string glyph) => Step(flow, name, glyph: glyph, color: Brushes.SaddleBrown);
-        Flow("If", "\uE8AB");
-        Flow("Else", "\uE7A7");
-        Flow("Else If", "\uE8AB");
-        Flow("For", "\uE895");
-        Flow("For Each", "\uE8FD");
-        Flow("While", "\uE72C");
-        Flow("Do While", "\uE72B");
-        Flow("Sweep Loop", "\uE8B1");
-        Flow("Break", "\uE7A7");
-        Flow("Continue", "\uE72A");
-        Flow("Select", "\uE8BC");
-        Flow("Case", "\uE76C");
-        Flow("Goto", "\uE72A");
-        Flow("End", "\uE71A");
+        void Flow(string name, FlowKind kind)
+        {
+            var item = new TreeViewItem
+            {
+                Header = PaletteLabel(name, FlowIcon(kind)), Padding = new(0,3,0,3),
+                ToolTip = $"双击插入 {name}"
+            };
+            item.MouseDoubleClick += (_, e) => { e.Handled = true; InsertFlow(kind, name); };
+            flow.Add(item);
+        }
+        Flow("If", FlowKind.If);
+        Flow("Else", FlowKind.Else);
+        Flow("Else If", FlowKind.ElseIf);
+        Flow("For", FlowKind.For);
+        Flow("For Each", FlowKind.ForEach);
+        Flow("While", FlowKind.While);
+        Flow("Do While", FlowKind.DoWhile);
+        Flow("Sweep Loop", FlowKind.SweepLoop);
+        Flow("Break", FlowKind.Break);
+        Flow("Continue", FlowKind.Continue);
+        Flow("Select", FlowKind.Select);
+        Flow("Case", FlowKind.Case);
+        Flow("Goto", FlowKind.Goto);
+        Flow("End", FlowKind.End);
 
         var sync = Folder("Synchronization").Items;
         Step(sync, "Lock", glyph: "\uE72E", color: Brushes.SeaGreen);
@@ -389,13 +606,79 @@ public partial class SequenceEditor : Grid
         Bottom.SelectedIndex = 0;
     }
 
+    static JsonObject CreateFlowStep(FlowKind kind, string name)
+    {
+        var flowObj = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true })
+        {
+            ["kind"] = kind.ToString()
+        };
+        switch (kind)
+        {
+            case FlowKind.If:
+            case FlowKind.ElseIf:
+            case FlowKind.While:
+            case FlowKind.DoWhile:
+                flowObj["condition"] = "true";
+                break;
+            case FlowKind.Select:
+            case FlowKind.Case:
+                flowObj["condition"] = "0";
+                break;
+            case FlowKind.For:
+                flowObj["condition"] = "false";
+                break;
+            case FlowKind.SweepLoop:
+                flowObj["startExpression"] = "0";
+                flowObj["stopExpression"] = "1";
+                flowObj["stepExpression"] = "1";
+                break;
+        }
+        return new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true })
+        {
+            ["name"] = name,
+            ["id"] = Guid.NewGuid().ToString("N"),
+            ["type"] = StepType.FlowControl.ToString(),
+            ["flow"] = flowObj
+        };
+    }
+
+    void InsertFlow(FlowKind kind, string name)
+    {
+        if (Selected is not { } row || Sequence is not { } seq) { Notify("请先检查源码并选择段"); return; }
+        var step = CreateFlowStep(kind, name);
+        var list = (seq[row.Section] ??= new JsonArray()).AsArray();
+        int pos = row.Step == null ? list.Count : list.IndexOf(row.Step) + 1;
+        list.Insert(pos, step);
+        if (kind == FlowKind.Select)
+        {
+            list.Insert(pos + 1, CreateFlowStep(FlowKind.Case, "Case"));
+            list.Insert(pos + 2, CreateFlowStep(FlowKind.End, "End"));
+        }
+        else if (FlowGraph.IsBlockOpener(kind))
+        {
+            list.Insert(pos + 1, CreateFlowStep(FlowKind.End, "End"));
+        }
+        WriteDraft();
+        RefreshSteps(step, row.Section);
+        Bottom.SelectedIndex = 0;
+    }
+
     internal void ChangeOrder(int delta)
     {
         if (Selected is not { Step: { } step } row) { Notify("请先选择步骤"); return; }
         var list = step.Parent!.AsArray();
         int index = list.IndexOf(step);
         if (index + delta < 0 || index + delta >= list.Count) return;
-        if (delta == 0 && MessageBox.Show(Window.GetWindow(Steps) ?? Application.Current.MainWindow, $"删除步骤 {step["name"]}？", "删除步骤", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (delta == 0)
+        {
+            var id = step["id"]?.ToString();
+            bool referenced = !string.IsNullOrEmpty(id) && list.OfType<JsonObject>().Any(s =>
+                s != step && (s["target"]?.ToString() == id || s["onFailTargetStepId"]?.ToString() == id));
+            var prompt = referenced
+                ? $"步骤 {step["name"]} 正被本段跳转引用，仍要删除吗？"
+                : $"删除步骤 {step["name"]}？";
+            if (MessageBox.Show(Window.GetWindow(Steps) ?? Application.Current.MainWindow, prompt, "删除步骤", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        }
         list.RemoveAt(index);
         if (delta != 0) list.Insert(index + delta, step);
         WriteDraft();

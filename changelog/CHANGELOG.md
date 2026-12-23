@@ -2,6 +2,13 @@
 
 [运行说明](../README.md) · [开发指南](../AGENTS.md) · [安全审查](../SECURITY.md) · [界面规范](../design/页面设计规范.md)
 
+## 2026-12-23 · Flow Control 14 种流程步骤与 Label
+
+- 接入全部 14 种 Flow Control 步骤（If、Else、Else If、Select、Case、For、For Each、While、Do While、Sweep Loop、Break、Continue、Goto、End）及根级 Label 步骤，支持编辑、静态校验、执行、保存与重开。保留 schemaVersion 1.0 向后兼容，新增可选 `flow` 字段与共享段级块结构校验 `FlowGraph`，扩展表达式 `Len` 支持数组并静态校验流程字段。
+- 桌面端启用 14 项 Flow Control 与 Label，开块自动配对 End，Select 自动配对 Case 与 End；步骤树按嵌套深度缩进显示，属性面板按子类型展示专用配置且禁止单独禁用结构步骤；删除被跳转引用的步骤时提示。新增独立示例 `samples/FlowControl_Demo.seq.json`。
+- Release 构建 0 警告、0 错误，35 项离线检查（原 23 项 + 新增 12 项 FlowControlTests）全部通过，桌面 `--smoke` 自检退出码 0，CLI 双工位并行运行 `samples/FlowControl_Demo.seq.json` 全部通过并退出码 0。
+- 待人工复核桌面端实际鼠标双击插入、嵌套编辑与 F5 实时运行表现；未进行实机或 NI 兼容性验收。
+
 ## 2026-12-23 · 回调选择、同名绑定和序列行配色
 
 - 支持 10 个引擎回调及 20 个模型回调。新建、改名、导入时按名称自动绑定。用户行浅蓝、回调行绿色、选中行深蓝。按工位运行快照调度，含错误与清理阶段，具体映射见 README。

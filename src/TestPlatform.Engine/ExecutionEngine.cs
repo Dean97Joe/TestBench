@@ -61,10 +61,237 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
 
             async Task Section(List<StepDefinition> steps, string section, CancellationToken cancel, bool cleanup)
             {
+                var flow = FlowGraph.Build(steps);
+                var loops = new Stack<LoopState>();
+                HashSet<int> takenIfs = [];
+                Dictionary<int, int> activeCases = [];
+                int gotoCount = 0;
+
+                void ExitScopesForTarget(int targetIdx)
+                {
+                    while (loops.Count > 0)
+                    {
+                        var top = loops.Peek();
+                        if (targetIdx >= top.Start && targetIdx <= flow.BlockEnd[top.Start]) break;
+                        loops.Pop();
+                    }
+                    takenIfs.RemoveWhere(ifStart => targetIdx < ifStart || targetIdx > flow.BlockEnd[ifStart]);
+                    foreach (var selStart in activeCases.Keys.Where(sel => targetIdx < sel || targetIdx > flow.BlockEnd[sel]).ToList())
+                        activeCases.Remove(selStart);
+                }
+
+                (StepOutput Output, int? JumpTo) ExecuteFlow(int index, StepDefinition step)
+                {
+                    var f = step.Flow!;
+                    int maxIter = f.MaxIterations ?? FlowGraph.DefaultMaxIterations;
+                    switch (f.Kind)
+                    {
+                        case FlowKind.If:
+                        {
+                            takenIfs.Remove(index);
+                            bool cond = Expressions.Bool(expr.Evaluate(f.Condition!, v));
+                            if (cond) { takenIfs.Add(index); return (new(true, Message: "True"), null); }
+                            return (new(true, Message: "False"), flow.NextBranch[index]);
+                        }
+                        case FlowKind.ElseIf:
+                        {
+                            int ifStart = flow.BlockStart[index];
+                            if (takenIfs.Contains(ifStart))
+                                return (new(true, Message: "Skipped"), flow.BlockEnd[ifStart]);
+                            bool cond = Expressions.Bool(expr.Evaluate(f.Condition!, v));
+                            if (cond) { takenIfs.Add(ifStart); return (new(true, Message: "True"), null); }
+                            return (new(true, Message: "False"), flow.NextBranch[index]);
+                        }
+                        case FlowKind.Else:
+                        {
+                            int ifStart = flow.BlockStart[index];
+                            if (takenIfs.Contains(ifStart))
+                                return (new(true, Message: "Skipped"), flow.BlockEnd[ifStart]);
+                            takenIfs.Add(ifStart);
+                            return (new(true, Message: "Else"), null);
+                        }
+                        case FlowKind.Select:
+                        {
+                            var val = expr.Evaluate(f.Condition!, v);
+                            foreach (var caseIdx in flow.Cases[index])
+                            {
+                                var caseVal = expr.Evaluate(steps[caseIdx].Flow!.Condition!, v);
+                                if (Equals(val, caseVal))
+                                {
+                                    activeCases[index] = caseIdx;
+                                    return (new(true, Message: $"Match -> {steps[caseIdx].Name}"), caseIdx);
+                                }
+                            }
+                            if (flow.DefaultCase.TryGetValue(index, out var defIdx))
+                            {
+                                activeCases[index] = defIdx;
+                                return (new(true, Message: "Default"), defIdx);
+                            }
+                            return (new(true, Message: "NoMatch"), flow.BlockEnd[index]);
+                        }
+                        case FlowKind.Case:
+                        {
+                            int selStart = flow.BlockStart[index];
+                            if (activeCases.TryGetValue(selStart, out var active) && active == index)
+                            {
+                                activeCases.Remove(selStart);
+                                return (new(true, Message: f.IsDefault == true ? "Default" : "Matched"), null);
+                            }
+                            return (new(true, Message: "EndCase"), flow.BlockEnd[selStart]);
+                        }
+                        case FlowKind.For:
+                        {
+                            expr.ExecuteStatements(f.InitExpression, v);
+                            bool cond = Expressions.Bool(expr.Evaluate(f.Condition!, v));
+                            if (!cond) return (new(true, Message: "False"), flow.BlockEnd[index] + 1);
+                            loops.Push(new LoopState(index, FlowKind.For, maxIter));
+                            return (new(true, Message: "Iter 1"), null);
+                        }
+                        case FlowKind.While:
+                        {
+                            bool cond = Expressions.Bool(expr.Evaluate(f.Condition!, v));
+                            if (!cond) return (new(true, Message: "False"), flow.BlockEnd[index] + 1);
+                            loops.Push(new LoopState(index, FlowKind.While, maxIter));
+                            return (new(true, Message: "Iter 1"), null);
+                        }
+                        case FlowKind.DoWhile:
+                        {
+                            loops.Push(new LoopState(index, FlowKind.DoWhile, maxIter));
+                            return (new(true, Message: "Iter 1"), null);
+                        }
+                        case FlowKind.ForEach:
+                        {
+                            var raw = expr.Evaluate(f.CollectionExpression!, v);
+                            if (raw is not object?[] arr) throw new InvalidDataException("ForEach 集合表达式必须返回数组");
+                            if (arr.Length == 0) return (new(true, Message: "Empty"), flow.BlockEnd[index] + 1);
+                            var snapshot = (object?[])arr.Clone();
+                            v.Set(f.ItemVariable!, snapshot[0]);
+                            if (!string.IsNullOrWhiteSpace(f.IndexVariable)) v.Set(f.IndexVariable, 0d);
+                            loops.Push(new LoopState(index, FlowKind.ForEach, maxIter) { Items = snapshot, Index = 0 });
+                            return (new(true, Message: $"Item 1/{snapshot.Length}"), null);
+                        }
+                        case FlowKind.SweepLoop:
+                        {
+                            double startVal = Expressions.Number(expr.Evaluate(f.StartExpression!, v));
+                            double stopVal = Expressions.Number(expr.Evaluate(f.StopExpression!, v));
+                            double stepVal = Expressions.Number(expr.Evaluate(f.StepExpression!, v));
+                            if (stepVal == 0) throw new InvalidDataException("SweepLoop 步长不能为 0");
+                            double eps = Math.Abs(stepVal) * 1e-9;
+                            bool inRange = stepVal > 0 ? startVal <= stopVal + eps : startVal >= stopVal - eps;
+                            if (!inRange) return (new(true, Message: "OutOfRange"), flow.BlockEnd[index] + 1);
+                            v.Set(f.Variable!, startVal);
+                            loops.Push(new LoopState(index, FlowKind.SweepLoop, maxIter)
+                            {
+                                StartVal = startVal, StopVal = stopVal, StepVal = stepVal, Eps = eps, Index = 0
+                            });
+                            return (new(true, Message: $"Sweep={startVal}"), null);
+                        }
+                        case FlowKind.Break:
+                        {
+                            int target = flow.BreakTarget[index];
+                            if (steps[target].Flow!.Kind != FlowKind.Select)
+                            {
+                                while (loops.Count > 0)
+                                {
+                                    var popped = loops.Pop();
+                                    if (popped.Start == target) break;
+                                }
+                            }
+                            else activeCases.Remove(target);
+                            return (new(true, Message: "Break"), flow.BlockEnd[target] + 1);
+                        }
+                        case FlowKind.Continue:
+                        {
+                            int target = flow.ContinueTarget[index];
+                            return (new(true, Message: "Continue"), flow.BlockEnd[target]);
+                        }
+                        case FlowKind.Goto:
+                        {
+                            if (++gotoCount > maxIter) throw new InvalidDataException($"Goto 跳转次数超过上限 ({maxIter})");
+                            int targetIdx = flow.GotoTarget[index];
+                            ExitScopesForTarget(targetIdx);
+                            return (new(true, Message: $"Goto -> {steps[targetIdx].Name}"), targetIdx);
+                        }
+                        case FlowKind.End:
+                        {
+                            int start = flow.BlockStart[index];
+                            var startKind = steps[start].Flow!.Kind;
+                            if (startKind == FlowKind.If) { takenIfs.Remove(start); return (new(true), null); }
+                            if (startKind == FlowKind.Select) { activeCases.Remove(start); return (new(true), null); }
+                            if (loops.Count == 0 || loops.Peek().Start != start) return (new(true), null);
+                            var frame = loops.Peek();
+                            var lf = steps[start].Flow!;
+                            switch (frame.Kind)
+                            {
+                                case FlowKind.For:
+                                    expr.ExecuteStatements(lf.IncrementExpression, v);
+                                    if (Expressions.Bool(expr.Evaluate(lf.Condition!, v)))
+                                    {
+                                        if (frame.Iterations >= frame.MaxIterations)
+                                            throw new InvalidDataException($"For 循环次数超过上限 ({frame.MaxIterations})");
+                                        frame.Iterations++;
+                                        return (new(true, Message: $"Iter {frame.Iterations}"), start + 1);
+                                    }
+                                    loops.Pop();
+                                    return (new(true, Message: "Done"), null);
+                                case FlowKind.While:
+                                case FlowKind.DoWhile:
+                                    if (Expressions.Bool(expr.Evaluate(lf.Condition!, v)))
+                                    {
+                                        if (frame.Iterations >= frame.MaxIterations)
+                                            throw new InvalidDataException($"{frame.Kind} 循环次数超过上限 ({frame.MaxIterations})");
+                                        frame.Iterations++;
+                                        return (new(true, Message: $"Iter {frame.Iterations}"), start + 1);
+                                    }
+                                    loops.Pop();
+                                    return (new(true, Message: "Done"), null);
+                                case FlowKind.ForEach:
+                                {
+                                    int nextIdx = frame.Index + 1;
+                                    if (nextIdx < frame.Items!.Length)
+                                    {
+                                        if (frame.Iterations >= frame.MaxIterations)
+                                            throw new InvalidDataException($"ForEach 循环次数超过上限 ({frame.MaxIterations})");
+                                        frame.Index = nextIdx;
+                                        frame.Iterations++;
+                                        v.Set(lf.ItemVariable!, frame.Items[nextIdx]);
+                                        if (!string.IsNullOrWhiteSpace(lf.IndexVariable)) v.Set(lf.IndexVariable, (double)nextIdx);
+                                        return (new(true, Message: $"Item {nextIdx + 1}/{frame.Items.Length}"), start + 1);
+                                    }
+                                    loops.Pop();
+                                    return (new(true, Message: "Done"), null);
+                                }
+                                case FlowKind.SweepLoop:
+                                {
+                                    int nextIter = frame.Index + 1;
+                                    double nextVal = frame.StartVal + nextIter * frame.StepVal;
+                                    bool inRange = frame.StepVal > 0 ? nextVal <= frame.StopVal + frame.Eps : nextVal >= frame.StopVal - frame.Eps;
+                                    if (inRange)
+                                    {
+                                        if (frame.Iterations >= frame.MaxIterations)
+                                            throw new InvalidDataException($"SweepLoop 循环次数超过上限 ({frame.MaxIterations})");
+                                        frame.Index = nextIter;
+                                        frame.Iterations++;
+                                        v.Set(lf.Variable!, nextVal);
+                                        return (new(true, Message: $"Sweep={nextVal}"), start + 1);
+                                    }
+                                    loops.Pop();
+                                    return (new(true, Message: "Done"), null);
+                                }
+                                default:
+                                    return (new(true), null);
+                            }
+                        }
+                        default:
+                            throw new InvalidDataException("未知流程类型 " + f.Kind);
+                    }
+                }
+
                 for (int i = 0; i < steps.Count; i++)
                 {
                     var s = steps[i];
                     StepStatus status;
+                    int? jumpTo = null;
                     for (int attempt = 1; ; attempt++)
                     {
                         bool observe = callbacks.ObserveSteps && s.Enabled && !cancel.IsCancellationRequested;
@@ -78,6 +305,7 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                         var timer = Stopwatch.StartNew();
                         StepOutput? output = null;
                         string message = "";
+                        jumpTo = null;
                         try
                         {
                             cancel.ThrowIfCancellationRequested();
@@ -85,7 +313,11 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                             v["Step.Result.Status"] = "Running"; v["Step.Result.Numeric"] = null;
                             v["Step.Limits.Low"] = s.Limits?.Low; v["Step.Limits.High"] = s.Limits?.High;
                             if (!s.Enabled || s.Precondition != null && !Expressions.Bool(expr.Evaluate(s.Precondition, v)))
+                            {
                                 status = StepStatus.Skipped;
+                                if (s.Type == StepType.FlowControl && FlowGraph.IsBlockOpener(s.Flow!.Kind))
+                                    jumpTo = flow.BlockEnd[i] + 1;
+                            }
                             else
                             {
                                 expr.ExecuteStatements(s.PreExpression, v);
@@ -95,7 +327,8 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                                 {
                                     limit.CancelAfter(s.TimeoutMs);
                                     var ctStep = limit.Token;
-                                    if (s.Type == StepType.Statement) output = new();
+                                    if (s.Type == StepType.Statement || s.Type == StepType.Label) output = new();
+                                    else if (s.Type == StepType.FlowControl) (output, jumpTo) = ExecuteFlow(i, s);
                                     else if (s.Type == StepType.SyncBarrier) { await batch!.WaitAsync(s.Target!, ctStep); output = new(); }
                                     else if (s.Type == StepType.SequenceCall)
                                     {
@@ -140,15 +373,37 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                         }
                         if (status != StepStatus.Failed || attempt > s.RetryCount || s.Type is not (StepType.NumericLimit or StepType.PassFail)) break;
                     }
-                    if (status is StepStatus.Skipped or StepStatus.Passed) continue;
+                    if (status is StepStatus.Skipped or StepStatus.Passed)
+                    {
+                        if (jumpTo.HasValue) i = jumpTo.Value - 1;
+                        continue;
+                    }
                     if (overall != StepStatus.Error && (overall == StepStatus.Passed || status != StepStatus.Failed)) overall = status;
                     if (cleanup) continue;
                     if (status != StepStatus.Failed || s.OnFail == PostActionType.GotoCleanup) return;
                     if (s.OnFail == PostActionType.Terminate) { overall = StepStatus.Terminated; return; }
-                    if (s.OnFail == PostActionType.GotoStep) i = steps.FindIndex(t => t.Id == s.OnFailTargetStepId) - 1;
+                    if (s.OnFail == PostActionType.GotoStep)
+                    {
+                        int targetIdx = steps.FindIndex(t => t.Id == s.OnFailTargetStepId);
+                        ExitScopesForTarget(targetIdx);
+                        i = targetIdx - 1;
+                    }
                 }
             }
         }
+    }
+    sealed class LoopState(int start, FlowKind kind, int maxIterations)
+    {
+        public int Start { get; } = start;
+        public FlowKind Kind { get; } = kind;
+        public int MaxIterations { get; } = maxIterations;
+        public int Iterations { get; set; } = 1;
+        public int Index { get; set; }
+        public object?[]? Items { get; set; }
+        public double StartVal { get; set; }
+        public double StopVal { get; set; }
+        public double StepVal { get; set; }
+        public double Eps { get; set; }
     }
     static bool Judge(StepDefinition s, StepOutput output, Dictionary<string, object?> inputs)
     {
