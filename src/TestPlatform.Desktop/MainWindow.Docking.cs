@@ -24,6 +24,8 @@ public partial class MainWindow
     void InitializeDocks()
     {
         DockHost.Theme = new Vs2013LightTheme();
+        DockHost.LayoutFloatingWindowControlCreated += (_, e) =>
+            FloatingPaneBounds.Attach(this, DockHost, e.LayoutFloatingWindowControl);
         ArrangePanes();
         foreach (var pane in Panes) AddViewMenu(pane);
         Views.Items.Add(new Separator());
