@@ -419,7 +419,8 @@ public partial class SequenceEditor : Grid
             }
         }
         else if (typeName == "SequenceCall") Field("目标序列", "target");
-        else if (typeName is not ("Statement" or "Label"))
+        else if (typeName is "SyncBarrier" or "Notification" or "Queue") Field("目标名称", "target");
+        else if (typeName is not ("Statement" or "Label" or "Wait" or "MessagePopup"))
         {
             var panel = new StackPanel { Width = 235, Margin = new(4,0,9,8) };
             panel.Children.Add(new TextBlock { Text = "模块", Foreground = Brushes.SlateGray });
@@ -525,6 +526,11 @@ public partial class SequenceEditor : Grid
             StepType.Statement => ("\uE943", "#167DA4"),
             StepType.SequenceCall => ("\uE8B5", "#357BC0"),
             StepType.Label => ("\uE8EC", "#6A5ACD"),
+            StepType.Wait => ("\uE916", "#2E8B57"),
+            StepType.MessagePopup => ("\uE8BD", "#2E8B57"),
+            StepType.Notification => ("\uEA8F", "#2E8B57"),
+            StepType.Queue => ("\uE8FD", "#2E8B57"),
+            StepType.SyncBarrier => ("\uE716", "#2E8B57"),
             StepType.FlowControl => ("\uE8AB", "#8B4513"),
             _ => ("\uE73E", "#078156")
         };
@@ -600,7 +606,7 @@ public partial class SequenceEditor : Grid
         Step(Palette.Items, "Statement", StepType.Statement);
         Step(Palette.Items, "Property Loader", glyph: "\uE896", color: Brushes.SeaGreen);
         Step(Palette.Items, "Label", StepType.Label);
-        Step(Palette.Items, "Message Popup", glyph: "\uE8BD", color: Brushes.SeaGreen);
+        Step(Palette.Items, "Message Popup", StepType.MessagePopup);
         Step(Palette.Items, "Call Executable", glyph: "\uE756", color: Brushes.SeaGreen);
 
         var flow = Folder("Flow Control").Items;
@@ -630,11 +636,11 @@ public partial class SequenceEditor : Grid
         Flow("End", FlowKind.End);
 
         var sync = Folder("Synchronization").Items;
-        Step(sync, "Lock", glyph: "\uE72E", color: Brushes.SeaGreen);
-        Step(sync, "Rendezvous", glyph: "\uE716", color: Brushes.SeaGreen, reason: "汇合点需要 Batch 模式，桌面运行暂不支持");
-        Step(sync, "Queue", glyph: "\uE8FD", color: Brushes.SeaGreen);
-        Step(sync, "Notification", glyph: "\uEA8F", color: Brushes.SeaGreen);
-        Step(sync, "Wait", glyph: "\uE916", color: Brushes.SeaGreen);
+        Step(sync, "Lock", glyph: "\uE72E", color: Brushes.SeaGreen, reason: "请在步骤属性中配置“共享锁名 (LockName)”");
+        Step(sync, "Rendezvous", StepType.SyncBarrier);
+        Step(sync, "Queue", StepType.Queue);
+        Step(sync, "Notification", StepType.Notification);
+        Step(sync, "Wait", StepType.Wait);
         Step(sync, "Batch Synchronization", glyph: "\uE895", color: Brushes.SeaGreen);
 
         var custom = Folder("User Defined Steps", expanded: false);
@@ -666,6 +672,22 @@ public partial class SequenceEditor : Grid
         };
         if (type is StepType.NumericLimit or StepType.MultipleNumeric)
             step["limits"] = new JsonObject { ["low"] = 0, ["high"] = 1 };
+        else if (type == StepType.Wait)
+            step["inputs"] = new JsonObject { ["DurationMs"] = 500 };
+        else if (type == StepType.MessagePopup)
+            step["inputs"] = new JsonObject { ["Title"] = "提示", ["Message"] = "请确认操作", ["Buttons"] = new JsonArray("OK") };
+        else if (type == StepType.SyncBarrier)
+            step["target"] = "Barrier1";
+        else if (type == StepType.Notification)
+        {
+            step["target"] = "Signal1";
+            step["inputs"] = new JsonObject { ["Operation"] = "Set" };
+        }
+        else if (type == StepType.Queue)
+        {
+            step["target"] = "Queue1";
+            step["inputs"] = new JsonObject { ["Operation"] = "Enqueue", ["Value"] = "" };
+        }
         var list = (seq[row.Section] ??= new JsonArray()).AsArray();
         list.Insert(row.Step == null ? list.Count : list.IndexOf(row.Step) + 1, step);
         WriteDraft();

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Threading.Channels;
 namespace TestPlatform;
 
 public sealed class LockManager
@@ -104,5 +105,72 @@ public sealed class DebugController
             }
             Resumed?.Invoke();
         }
+    }
+}
+
+
+public sealed class NotificationManager
+{
+    sealed class Entry
+    {
+        public bool Signaled;
+        public TaskCompletionSource Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+    readonly Dictionary<string, Entry> entries = new(StringComparer.OrdinalIgnoreCase);
+    readonly object sync = new();
+
+    Entry GetLocked(string name)
+    {
+        if (!entries.TryGetValue(name, out var e))
+            entries[name] = e = new Entry();
+        return e;
+    }
+
+    public void Set(string name)
+    {
+        lock (sync)
+        {
+            var e = GetLocked(name);
+            e.Signaled = true;
+            e.Gate.TrySetResult();
+        }
+    }
+
+    public void Clear(string name)
+    {
+        lock (sync)
+        {
+            var e = GetLocked(name);
+            if (e.Signaled)
+            {
+                e.Signaled = false;
+                e.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+        }
+    }
+
+    public Task WaitAsync(string name, CancellationToken ct)
+    {
+        Task wait;
+        lock (sync)
+        {
+            var e = GetLocked(name);
+            if (e.Signaled) return Task.CompletedTask;
+            wait = e.Gate.Task;
+        }
+        return wait.WaitAsync(ct);
+    }
+}
+
+public sealed class QueueManager
+{
+    readonly ConcurrentDictionary<string, Channel<object?>> channels = new(StringComparer.OrdinalIgnoreCase);
+    Channel<object?> Get(string name) => channels.GetOrAdd(name, _ => Channel.CreateUnbounded<object?>());
+    public void Enqueue(string name, object? value) => Get(name).Writer.TryWrite(value);
+    public async Task<object?> DequeueAsync(string name, CancellationToken ct) => await Get(name).Reader.ReadAsync(ct);
+    public void Flush(string name)
+    {
+        if (channels.TryGetValue(name, out var ch))
+            while (ch.Reader.TryRead(out _)) { }
     }
 }

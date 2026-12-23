@@ -5,10 +5,10 @@
 ## 首次运行
 
 1. 从项目根目录运行 `dotnet run --project src/TestPlatform.Desktop -c Release` 启动新版。压缩包内 app/Desktop 为旧版快照。
-2. 默认打开序列编辑器。「文件 → 打开」支持多选，也可以用 Ctrl+N 新建。标签上的 * 表示草稿未保存。Ctrl+Shift+S 另存为，Ctrl+W 关闭当前标签。各文件独立保留草稿、选择及校验结果。
+2. 默认打开序列编辑器。「文件 → 打开」支持多选，也可以用 Ctrl+N 新建。标签上的 * 表示草稿未保存。Ctrl+S 保存当前文件，Ctrl+Shift+S 另存为，Ctrl+W 关闭当前标签。各文件独立保留草稿、选择及校验结果。
 3. 拖动窗格标题可在主窗口编辑区内悬浮或重新停靠。移动主窗口时浮窗跟随，缩小编辑区时浮窗自动收回到边界内。图钉切换自动隐藏，× 关闭窗格。在「视图 → 窗格名」下显示或锁定位置。「视图 → 恢复默认布局」解除锁定并恢复五个窗格。所有文件共用本次会话的布局。
-4. 选中 Setup、Main 或 Cleanup，双击可用的步骤类型追加步骤。Tests 下的四种测试、根目录的 Action、Sequence Call、Statement、Label 以及 Flow Control 下的全部 14 种步骤（If、Else、Else If、For、For Each、While、Do While、Sweep Loop、Break、Continue、Select、Case、Goto、End）均可插入。开块步骤自动配对 End，Select 自动配对 Case 与 End，步骤树按块层级自动缩进。灰色条目仅供预览，悬停查看说明。User Defined Steps 是预留的自定义步骤文件夹。选中步骤时插在该步骤之后。「编辑」菜单支持同段移动和删除。步骤属性可改名称、模块、限值、条件、流程参数和表达式。直接修改 JSON 后按 F7 重建预览。入口序列的 Main 段至少要有一个启用步骤。
-5. 选择 1 至 4 个工位（默认 1 个），按 F5，确认每个工位的 SN 后开始。测试使用当前文件的草稿快照，从文件入口（默认 MainSequence）开始。每个工位独立显示多列记录，可单独停止、改 SN 后回车重测。全部清理完成后点「返回编辑」。
+4. 选中 Setup、Main 或 Cleanup，双击可用的步骤类型追加步骤。Tests 下的四种测试、根目录的 Action、Sequence Call、Statement、Label、Message Popup、Flow Control 下的全部 14 种步骤，以及 Synchronization 下的 Rendezvous、Queue、Notification、Wait 均可插入。开块步骤自动配对 End，Select 自动配对 Case 与 End，步骤树按块层级自动缩进。步骤树支持右键菜单（剪切/复制/粘贴/克隆/上下移/删除/断点 F9/Run Mode 切换）。变量树支持 Locals、FileGlobals 与持久化 StationGlobals 的可视化新建、编辑与删除。步骤属性可改名称、模块、限值、RunMode、OnFail、重试、超时、共享锁、输入参数、输出映射、流程参数和表达式。直接修改 JSON 后按 F7 重建预览。入口序列的 Main 段至少要有一个启用步骤。
+5. 选择过程模型（Sequential / Parallel / Batch）与 1 至 4 个工位，按 F5，确认每个工位的 SN 后开始。单工位运行支持断点停驻、暂停、继续 (F5)、步过 (F10)、步入 (F11)、步出 (Shift+F11) 与右侧实时变量监视 (Watch)；Batch 模式自动创建共享汇合点支持多工位同步。全部清理完成后点「返回编辑」。
 6. 默认示例测得 5.02 V，限值 4.9～5.1 V。复现失败可在「JSON 源码」将 m1 的 inputs 改为 `{"Channel":1,"SimVoltage":5.2}`，按 F7 检查后运行。预期 m1 执行三次，跳过 m2，执行 c1，最终 FAIL。关闭时放弃草稿可保留原样。
 7. 「执行 → 报告目录」打开 %LOCALAPPDATA%/TestPlatform/reports。每次运行按唯一 ID 新建 CSV 和 HTML。良率统计本次启动后返回最终状态的运行，分母含中止和执行错误。
 

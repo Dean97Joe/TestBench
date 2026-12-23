@@ -11,6 +11,10 @@ public enum StepType
     Statement,        // 纯表达式赋值与计算步骤（无需调用插件）
     FlowControl,      // If / Else / For / Select / Goto / End 等
     Label,            // 无副作用跳转锚点
+    Wait,             // 延时等待
+    MessagePopup,     // 交互弹窗提示
+    Notification,     // 多工位事件通知
+    Queue,            // 多工位消息队列
     SyncBarrier       // 多工位 Batch 汇合点
 }
 public enum FlowKind

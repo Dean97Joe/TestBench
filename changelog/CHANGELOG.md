@@ -2,6 +2,14 @@
 
 [运行说明](../README.md) · [开发指南](../AGENTS.md) · [安全审查](../SECURITY.md) · [界面规范](../design/页面设计规范.md)
 
+## 2026-12-24 · TestStand 核心能力体系升级（变量、调试器、过程模型与内置同步步骤）
+
+- **工作站全局变量与变量编辑器**：新增持久化线程安全 `StationGlobalsStore`（`StationGlobals.*` 作用域读写与静态检查）；桌面变量树支持 `Locals`、`FileGlobals`、`StationGlobals` 可视化新建、双击/右键编辑与删除；新增 `Ctrl+S` 直接保存。
+- **步骤执行选项与编辑增强**：新增 `StepRunMode`（`Normal`/`Skip`/`ForcePass`/`ForceFail`）；步骤属性面板补齐 `OnFail`、`RetryCount`、`TimeoutMs`、`LockName`、`PreExpression`、`StatusExpression` 及 `Inputs`/`OutputMappings` 键值编辑器；步骤树新增右键菜单与快捷键（Cut/Copy/Paste/Duplicate/RunMode/Toggle Breakpoint F9）。
+- **交互调试器与过程模型**：增强 `DebugController` 支持断点停驻、`StepOver`、`StepInto`、`StepOut`、`Continue` 与实时变量快照；桌面测试页新增调试工具栏、断点红点标记、右侧实时变量监视（Watch）面板以及 `Sequential`/`Parallel`/`Batch` 过程模型切换。
+- **内置实用与同步步骤**：新增 `Wait`、`MessagePopup`（桌面端模态按钮弹窗，CLI/无 UI 返回默认按钮）、`Notification`（`Set`/`Clear`/`Wait`）、`Queue`（`Enqueue`/`Dequeue`/`Flush`）并在面板启用 `Rendezvous`。
+- Release 构建 0 警告、0 错误，46 项离线检查全部通过，桌面 `--smoke` 自检与三份示例（PowerBoard_FT、Batch、FlowControl_Demo）CLI 运行均退出码 0。
+
 ## 2026-12-23 · Flow Control 14 种流程步骤与 Label
 
 - 接入全部 14 种 Flow Control 步骤（If、Else、Else If、Select、Case、For、For Each、While、Do While、Sweep Loop、Break、Continue、Goto、End）及根级 Label 步骤，支持编辑、静态校验、执行、保存与重开。保留 schemaVersion 1.0 向后兼容，新增可选 `flow` 字段与共享段级块结构校验 `FlowGraph`，扩展表达式 `Len` 支持数组并静态校验流程字段。

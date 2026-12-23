@@ -3,10 +3,14 @@ using System.Text.RegularExpressions;
 namespace TestPlatform;
 
 public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, IResultSink results,
-    RendezvousManager? batch = null, DebugController? debug = null, StationGlobalsStore? stationGlobals = null)
+    RendezvousManager? batch = null, DebugController? debug = null, StationGlobalsStore? stationGlobals = null,
+    NotificationManager? notifications = null, QueueManager? queues = null,
+    Func<string, string, string[], CancellationToken, Task<int>>? popupHandler = null)
 {
     readonly Expressions expr = new();
     readonly Stopwatch clock = new();
+    readonly NotificationManager notifyMgr = notifications ?? new();
+    readonly QueueManager queueMgr = queues ?? new();
     public Variables Watch { get; private set; } = new();
     public void Check(SequenceFile file, string? startAt = null)
     {
@@ -357,6 +361,54 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                                     var ctStep = limit.Token;
                                     if (s.Type == StepType.Statement || s.Type == StepType.Label) output = new();
                                     else if (s.Type == StepType.FlowControl) (output, jumpTo) = ExecuteFlow(i, s);
+                                    else if (s.Type == StepType.Wait)
+                                    {
+                                        double ms = inputs.TryGetValue("DurationMs", out var rawMs) ? Expressions.Number(rawMs) : 0d;
+                                        if (ms is < 0 or > 3_600_000) throw new InvalidDataException("Wait 时间超出范围 (0..3600000 ms)");
+                                        if (ms > 0) await Task.Delay(TimeSpan.FromMilliseconds(ms), ctStep);
+                                        output = new(true, Message: $"Wait {ms:0}ms");
+                                    }
+                                    else if (s.Type == StepType.MessagePopup)
+                                    {
+                                        var title = inputs.TryGetValue("Title", out var t) ? t?.ToString() ?? s.Name : s.Name;
+                                        var msg = inputs.TryGetValue("Message", out var m) ? m?.ToString() ?? "" : "";
+                                        var buttons = inputs.TryGetValue("Buttons", out var b) && b is object?[] arr && arr.Length > 0
+                                            ? arr.Select(x => x?.ToString() ?? "OK").ToArray()
+                                            : ["OK"];
+                                        int defaultBtn = inputs.TryGetValue("DefaultButton", out var db) ? (int)Expressions.Number(db) : 1;
+                                        int hit = popupHandler != null ? await popupHandler(title, msg, buttons, ctStep) : defaultBtn;
+                                        output = new(true, NumericValue: hit, Message: $"Button {hit}",
+                                            Data: new Dictionary<string, object?> { ["ButtonHit"] = (double)hit });
+                                    }
+                                    else if (s.Type == StepType.Notification)
+                                    {
+                                        var op = inputs.TryGetValue("Operation", out var o) ? o?.ToString() ?? "Wait" : "Wait";
+                                        if (string.Equals(op, "Set", StringComparison.OrdinalIgnoreCase)) notifyMgr.Set(s.Target!);
+                                        else if (string.Equals(op, "Clear", StringComparison.OrdinalIgnoreCase)) notifyMgr.Clear(s.Target!);
+                                        else if (string.Equals(op, "Wait", StringComparison.OrdinalIgnoreCase)) await notifyMgr.WaitAsync(s.Target!, ctStep);
+                                        else throw new InvalidDataException("无效的 Notification 操作 " + op);
+                                        output = new(true, Message: $"{op} {s.Target}");
+                                    }
+                                    else if (s.Type == StepType.Queue)
+                                    {
+                                        var op = inputs.TryGetValue("Operation", out var o) ? o?.ToString() ?? "Dequeue" : "Dequeue";
+                                        if (string.Equals(op, "Enqueue", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            queueMgr.Enqueue(s.Target!, inputs.TryGetValue("Value", out var val) ? val : null);
+                                            output = new(true, Message: $"Enqueue {s.Target}");
+                                        }
+                                        else if (string.Equals(op, "Dequeue", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            var item = await queueMgr.DequeueAsync(s.Target!, ctStep);
+                                            output = new(true, Message: $"Dequeue {s.Target}", Data: new Dictionary<string, object?> { ["Value"] = item });
+                                        }
+                                        else if (string.Equals(op, "Flush", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            queueMgr.Flush(s.Target!);
+                                            output = new(true, Message: $"Flush {s.Target}");
+                                        }
+                                        else throw new InvalidDataException("无效的 Queue 操作 " + op);
+                                    }
                                     else if (s.Type == StepType.SyncBarrier) { await batch!.WaitAsync(s.Target!, ctStep); output = new(); }
                                     else if (s.Type == StepType.SequenceCall)
                                     {

@@ -187,7 +187,7 @@ public partial class MainWindow
         try
         {
             var progress = new Progress<TestEvent>(view.Append);
-            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, batchMgr, debug, startAt: entry));
+            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, batchMgr, debug, startAt: entry, popupHandler: ShowMessagePopupAsync));
             total++;
             if (result == StepStatus.Passed) passed++;
             var label = result switch { StepStatus.Passed => "PASS", StepStatus.Failed => "FAIL", StepStatus.Terminated => "已中止", _ => "ERROR" };
@@ -205,6 +205,38 @@ public partial class MainWindow
             Stats();
             view.Serial.SelectAll();
         }
+    }
+
+    Task<int> ShowMessagePopupAsync(string title, string message, string[] buttons, CancellationToken ct)
+    {
+        var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (ct.IsCancellationRequested) { tcs.TrySetCanceled(ct); return; }
+            var body = new StackPanel { Margin = new(20) };
+            body.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 380, Margin = new(0, 0, 0, 18) });
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var dialog = new Window
+            {
+                Title = title, SizeToContent = SizeToContent.WidthAndHeight, MinWidth = 320,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Content = body,
+                ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, FontFamily = FontFamily, FontSize = FontSize
+            };
+            int result = 1;
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                int idx = i + 1;
+                var b = new Button { Content = buttons[i], Padding = new(16, 5, 16, 5), Margin = new(8, 0, 0, 0), IsDefault = i == 0 };
+                b.Click += (_, _) => { result = idx; dialog.DialogResult = true; };
+                btnRow.Children.Add(b);
+            }
+            body.Children.Add(btnRow);
+            using var reg = ct.Register(() => Dispatcher.InvokeAsync(() => { try { dialog.Close(); } catch { } }));
+            dialog.ShowDialog();
+            if (ct.IsCancellationRequested) tcs.TrySetCanceled(ct);
+            else tcs.TrySetResult(result);
+        });
+        return tcs.Task;
     }
 
     void ReturnToEditor(object sender, RoutedEventArgs e)

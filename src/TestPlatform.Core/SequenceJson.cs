@@ -53,6 +53,11 @@ public static class SequenceJson
                     else if (s.Flow != null) throw new InvalidDataException("非 FlowControl 步骤不允许配置 flow " + s.Name);
                     if (s.Type == StepType.Label && (!string.IsNullOrWhiteSpace(s.ModuleKey) || s.Limits != null || s.OutputMappings.Count > 0 || !string.IsNullOrWhiteSpace(s.LockName) || s.RetryCount > 0))
                         throw new InvalidDataException("Label 不允许配置模块、限值、输出映射、锁或重试 " + s.Name);
+                    if (s.Type is StepType.Wait or StepType.MessagePopup or StepType.Notification or StepType.Queue
+                        && (!string.IsNullOrWhiteSpace(s.ModuleKey) || s.Limits != null || s.RetryCount > 0))
+                        throw new InvalidDataException($"{s.Type} 不允许配置模块、限值或重试 " + s.Name);
+                    if (s.Type is StepType.Notification or StepType.Queue && (string.IsNullOrWhiteSpace(s.Target) || !string.IsNullOrWhiteSpace(s.LockName)))
+                        throw new InvalidDataException($"{s.Type} 需提供名称且禁止持锁 " + s.Name);
                     if (s.Type == StepType.SequenceCall && (!names.ContainsKey(s.Target ?? "") || s.LockName != null)) throw new InvalidDataException("子序列目标无效或调用层持锁");
                     if (s.Type == StepType.SyncBarrier && (string.IsNullOrWhiteSpace(s.Target) || s.LockName != null)) throw new InvalidDataException("汇合点需提供名称且禁止持锁");
                     if (s.Type is StepType.NumericLimit or StepType.MultipleNumeric && s.StatusExpression == null)
@@ -64,6 +69,10 @@ public static class SequenceJson
                     if (s.OnFail == PostActionType.GotoStep && section.FindIndex(x => x.Id == s.OnFailTargetStepId) <= section.IndexOf(s))
                         throw new InvalidDataException("失败仅可跳至本段后续步骤");
                     if (section == seq.Cleanup && s.Type == StepType.SyncBarrier) throw new InvalidDataException("清理禁止同步等待");
+                    if (section == seq.Cleanup && s.Type == StepType.Notification && (!s.Inputs.TryGetValue("Operation", out var nop) || string.Equals(nop?.ToString(), "Wait", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("清理禁止阻塞等待通知");
+                    if (section == seq.Cleanup && s.Type == StepType.Queue && (!s.Inputs.TryGetValue("Operation", out var qop) || string.Equals(qop?.ToString(), "Dequeue", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("清理禁止阻塞出队");
                 }
                 FlowGraph.Build(section);
             }
