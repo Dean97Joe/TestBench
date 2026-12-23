@@ -19,9 +19,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        Modules.ItemsSource = station.Plugins.Keys;
+        BuildPalette(); Modules.ItemsSource = station.Plugins.Keys;
         Draft.Text = File.ReadAllText(SequenceJson.Sample); saved = Draft.Text;
-        Draft.TextChanged += (_, _) => { ClearPreview(); Info.Text = "草稿已修改，请重新检查"; };
+        Draft.TextChanged += (_, _) => { DraftChanged(); };
         Preview();
         for (int i = 0; i < 2; i++) AddSocket(i);
         Stats();
@@ -32,30 +32,6 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) => station.Dispose();
     }
-    void ClearPreview()
-    {
-        Tree.Items.Clear();
-        Properties.Children.Clear();
-        FileLabel.Text = file + (Draft.Text == saved ? "" : " *");
-    }
-
-    void Inspect(object sender, RoutedPropertyChangedEventArgs<object> e)
-    {
-        Properties.Children.Clear();
-        if (e.NewValue is not TreeViewItem { Tag: StepDefinition step }) return;
-        void Field(string label, string value)
-        {
-            Properties.Children.Add(new TextBlock { Text = label, Foreground = Brushes.SlateGray, FontSize = 12 });
-            Properties.Children.Add(new TextBlock { Text = value, TextWrapping = TextWrapping.Wrap, Margin = new(0, 3, 0, 14) });
-        }
-        Field("名称", step.Name);
-        Field("步骤 ID", step.Id);
-        Field("类型", step.Type.ToString());
-        Field("模块", step.ModuleKey ?? "—");
-        Field("超时", $"{step.TimeoutMs} ms");
-        Field("失败处理", step.OnFail.ToString());
-    }
-
     void Stats() => Yield.Text = $"通过 {passed}   /   完成 {total}      良率 {(total == 0 ? "—" : ((double)passed / total).ToString("P1"))}";
     void AddSocket(int i)
     {
@@ -125,47 +101,24 @@ public partial class MainWindow : Window
         try { Directory.CreateDirectory(reports); Process.Start(new ProcessStartInfo(reports) { UseShellExecute = true }); }
         catch (Exception ex) { Info.Text = ex.Message; }
     }
-    void Preview()
-    {
-        ClearPreview();
-        TreeViewItem? first = null;
-        station.Check(Draft.Text);
-        foreach (var seq in SequenceJson.Parse(Draft.Text).Sequences)
-        {
-            var root = new TreeViewItem { Header = seq.Name, IsExpanded = true }; Tree.Items.Add(root);
-            foreach (var (title, list) in new[] { ("Setup", seq.Setup), ("Main", seq.Main), ("Cleanup", seq.Cleanup) })
-            {
-                var section = new TreeViewItem { Header = $"{title} ({list.Count})", IsExpanded = true }; root.Items.Add(section);
-                foreach (var step in list)
-                {
-                    var item = new TreeViewItem { Header = step.Name, ToolTip = step.Id, Tag = step };
-                    section.Items.Add(item);
-                    first ??= item;
-                }
-            }
-        }
-        if (first != null) first.IsSelected = true;
-        Info.Text = "结构、模块及表达式语法检查通过 · 未执行步骤";
-    }
-    void Check(object sender, RoutedEventArgs e) { try { Preview(); } catch (Exception ex) { Info.Text = ex.Message; } }
     void Open(object sender, RoutedEventArgs e)
     {
         var d = new OpenFileDialog { Filter = "测试序列|*.json" };
         if (d.ShowDialog() != true || !Discard()) return;
-        try { var text = File.ReadAllText(d.FileName); station.Check(text); Draft.Text = text; saved = Draft.Text; file = d.SafeFileName; Preview(); }
+        try { var text = File.ReadAllText(d.FileName); station.Check(text); Draft.Text = text; saved = Draft.Text; file = d.SafeFileName; Preview(); Bottom.SelectedIndex = 0; }
         catch (Exception ex) { Info.Text = ex.Message; }
     }
     void Save(object sender, RoutedEventArgs e)
     {
         try
         {
-            Preview();
+            station.Check(Draft.Text);
             var d = new SaveFileDialog { Filter = "测试序列|*.seq.json", FileName = "Board.seq.json" };
             if (d.ShowDialog() != true) return;
             var tmp = d.FileName + "." + Guid.NewGuid() + ".tmp";
             try { File.WriteAllText(tmp, Draft.Text); File.Move(tmp, d.FileName, true); }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
-            saved = Draft.Text; file = FileLabel.Text = d.SafeFileName; Info.Text = "已保存 " + d.FileName;
+            saved = Draft.Text; file = FileLabel.Text = d.SafeFileName; Preview(); Info.Text = "已保存 " + d.FileName;
         }
         catch (Exception ex) { Info.Text = ex.Message; }
     }
