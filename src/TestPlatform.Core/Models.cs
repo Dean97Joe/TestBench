@@ -16,6 +16,11 @@ public enum StepStatus { NotRun, Running, Passed, Failed, Skipped, Error, Termin
 public enum PostActionType { NextStep, GotoStep, GotoCleanup, Terminate }
 public sealed class SequenceFile
 {
+    public const string DefaultEntry = "MainSequence";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? EntrySequence { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EntryName => EntrySequence ?? DefaultEntry;
     public string SchemaVersion { get; set; } = "1.0";
     public string Name { get; set; } = string.Empty;
     public Dictionary<string, object?> FileGlobals { get; set; } = new();

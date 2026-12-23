@@ -53,6 +53,39 @@ public sealed class EngineTests : IModuleRegistry, IStepModule, IResultSink
     }
     ExecutionEngine Engine() => new(this, new(), this);
     [Fact]
+    public async Task RenamedEntryAndRunSelection()
+    {
+        Seq.Name = file.EntrySequence = "BoardTest";
+        file.Sequences.Add(new()
+        {
+            Name = "Diagnostic",
+            Main = [new() { Name = "diagnose", Type = StepType.Statement }],
+            Cleanup = [new() { Name = "reset", Type = StepType.Statement }]
+        });
+        var reopened = SequenceJson.Parse(System.Text.Json.JsonSerializer.Serialize(file, SequenceJson.Options));
+        var engine = Engine();
+        Assert.Equal(StepStatus.Passed, await engine.RunAsync(reopened, ctx, default, "Diagnostic"));
+        Assert.All(events, row => Assert.Equal("Diagnostic", row.Sequence));
+        Assert.Equal("Cleanup", events[^2].Section);
+        Assert.Equal("Summary", events[^1].Section);
+        events.Clear();
+        Assert.Equal(StepStatus.Passed, await engine.RunAsync(reopened, ctx, default));
+        Assert.All(events, row => Assert.Equal("BoardTest", row.Sequence));
+    }
+    [Fact]
+    public void RejectInvalidEntryAndStandaloneParameters()
+    {
+        file.Sequences.Add(new() { Name = "Sub", Main = [new()
+            { Name = "requires caller", Type = StepType.Statement, PostExpression = "Parameters.x += 1" }] });
+        var engine = Engine();
+        engine.Check(file);
+        Assert.Throws<InvalidDataException>(() => engine.Check(file, "Sub"));
+        Assert.Throws<InvalidDataException>(() => engine.Check(file, "Missing"));
+        file.EntrySequence = "Missing";
+        Assert.Throws<InvalidDataException>(() => SequenceJson.Parse(System.Text.Json.JsonSerializer.Serialize(file, SequenceJson.Options)));
+        Assert.Empty(events);
+    }
+    [Fact]
     public async Task Nominal()
     {
         var e = Engine();

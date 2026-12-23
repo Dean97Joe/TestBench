@@ -17,7 +17,7 @@
   <TreeView x:Name="Palette" Style="{StaticResource Tree}" ToolTip="双击类型，在所选步骤后或所选段末尾插入"/>
  </DockPanel>
  <DockPanel x:Name="SequencePane" Background="White">
-  <TextBlock DockPanel.Dock="Top" Style="{StaticResource TableHeader}" Text="序列名称"/>
+  <TextBlock x:Name="SequenceHeader" DockPanel.Dock="Top" Style="{StaticResource TableHeader}" Text="序列名称"/>
   <ListBox x:Name="Sequences" BorderThickness="0" SelectionChanged="SelectSequence">
    <ListBox.ItemContainerStyle>
     <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="8,6"/></Style>

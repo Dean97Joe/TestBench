@@ -95,16 +95,18 @@ public partial class SequenceEditor : Grid
         Notify(Analysis.Text = "结构、模块及表达式语法检查通过 · 未执行步骤");
     }
 
-    void LoadDocument(JsonObject root)
+    void LoadDocument(JsonObject root, int selectedIndex = 0)
     {
         document = root;
         Sequences.Items.Clear();
         foreach (var node in root["sequences"]!.AsArray())
         {
-            var item = new ListBoxItem { Content = "▤  " + (node!["name"]?.ToString() ?? "MainSequence"), Tag = node };
+            var item = new ListBoxItem { Tag = node };
             Sequences.Items.Add(item);
         }
-        Sequences.SelectedIndex = 0;
+        UpdateSequenceRows();
+        Sequences.SelectedIndex = selectedIndex;
+        Sequences.ScrollIntoView(Sequences.SelectedItem);
     }
 
     void SelectSequence(object sender, SelectionChangedEventArgs e)
@@ -159,6 +161,7 @@ public partial class SequenceEditor : Grid
             }
         }
         Count = $"步骤数  {count}";
+        UpdateSequenceRows();
         if (selection != null)
         {
             selection.IsSelected = true;
@@ -407,8 +410,7 @@ public partial class SequenceEditor : Grid
         while (list.Any(n => n!["name"]?.ToString() == $"Sequence{i}")) i++;
         list.Add(new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["name"] = $"Sequence{i}" });
         WriteDraft();
-        LoadDocument(document);
-        Sequences.SelectedIndex = list.Count - 1;
+        LoadDocument(document, list.Count - 1);
     }
 
     internal void Check()

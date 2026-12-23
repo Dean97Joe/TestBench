@@ -13,7 +13,7 @@ public partial class MainWindow
     readonly string reports = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TestPlatform", "reports");
     int total, passed;
 
-    string[]? PromptSerials(int count)
+    string[]? PromptSerials(int count, string entry)
     {
         var body = new StackPanel { Margin = new(20) };
         var dialog = new Window
@@ -22,7 +22,7 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Content = body,
             ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, FontFamily = FontFamily, FontSize = FontSize
         };
-        body.Children.Add(new TextBlock { Text = Current!.Caption, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(new TextBlock { Text = Current!.Caption + "  /  " + entry, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         var inputs = new List<TextBox>();
         for (var i = 0; i < count; i++)
         {
@@ -53,28 +53,34 @@ public partial class MainWindow
         return dialog.ShowDialog() == true ? inputs.Select(t => t.Text.Trim()).ToArray() : null;
     }
 
-    void Run(object sender, RoutedEventArgs e)
+    void Run(object sender, RoutedEventArgs e) => RunSequence(null);
+
+    void RunSequence(string? startAt)
     {
         if (Current is not { } editor || !Shell.IsVisible) return;
         string json = editor.Draft.Text;
-        try { station.Check(json); }
+        try
+        {
+            station.Check(json, startAt: startAt);
+            startAt ??= SequenceJson.Parse(json).EntryName;
+        }
         catch (Exception ex)
         {
             editor.Notify(editor.Analysis.Text = ex.Message);
             ShowProperties(1);
             return;
         }
-        var serials = PromptSerials(StationCount.SelectedIndex + 1);
-        if (serials != null) StartSession(json, serials);
+        var serials = PromptSerials(StationCount.SelectedIndex + 1, startAt);
+        if (serials != null) StartSession(json, serials, startAt);
     }
 
-    void StartSession(string json, string[] serials)
+    void StartSession(string json, string[] serials, string entry)
     {
         SetFloatingVisible(false);
         Shell.Visibility = Visibility.Collapsed;
         Testing.Visibility = Visibility.Visible;
         CountLabel.Text = $"工位数  {serials.Length}";
-        RunTitle.Text = Current!.Caption + "    /    MainSequence";
+        RunTitle.Text = Current!.Caption + "    /    " + entry;
         Title = "TestPlatform  ·  测试执行";
         Stations.Children.Clear();
         Stations.Columns = serials.Length == 1 ? 1 : 2;
@@ -84,7 +90,7 @@ public partial class MainWindow
             var view = new StationView(i, serials[i]);
             Stations.Children.Add(view);
             view.Stop.Click += (_, _) => { if (active.TryGetValue(socket, out var c)) c.Cancel(); };
-            view.Start.Click += async (_, _) => await RunSocket(socket, view, json);
+            view.Start.Click += async (_, _) => await RunSocket(socket, view, json, entry);
             view.Serial.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter && view.Start.IsEnabled)
@@ -93,7 +99,7 @@ public partial class MainWindow
                     view.Start.RaiseEvent(new(Button.ClickEvent));
                 }
             };
-            _ = RunSocket(socket, view, json);
+            _ = RunSocket(socket, view, json, entry);
         }
     }
 
@@ -104,7 +110,7 @@ public partial class MainWindow
         Yield.Text = $"通过 {passed}   /   完成 {total}      良率 {(total == 0 ? "—" : ((double)passed / total).ToString("P1"))}";
     }
 
-    async Task RunSocket(int socket, StationView view, string json)
+    async Task RunSocket(int socket, StationView view, string json, string entry)
     {
         if (active.ContainsKey(socket)) return;
         var serial = view.Serial.Text.Trim();
@@ -117,7 +123,7 @@ public partial class MainWindow
         try
         {
             var progress = new Progress<TestEvent>(view.Append);
-            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress));
+            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, startAt: entry));
             total++;
             if (result == StepStatus.Passed) passed++;
             var label = result switch { StepStatus.Passed => "PASS", StepStatus.Failed => "FAIL", StepStatus.Terminated => "已中止", _ => "ERROR" };

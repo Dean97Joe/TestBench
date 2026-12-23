@@ -15,9 +15,13 @@ public static class SequenceJson
     public static SequenceFile Parse(string json)
     {
         var file = JsonSerializer.Deserialize<SequenceFile>(json, Options) ?? throw new InvalidDataException("空序列");
-        if (file.SchemaVersion != "1.0" || file.Sequences.All(s => s.Name != "MainSequence")) throw new InvalidDataException("要求 1.0 和 MainSequence");
-        var names = file.Sequences.ToDictionary(s => s.Name);
-        if (!names["MainSequence"].Main.Any(s=>s.Enabled)) throw new InvalidDataException("Main 需要至少一个启用步骤");
+        if (file.SchemaVersion != "1.0") throw new InvalidDataException("要求序列版本 1.0");
+        var names = new Dictionary<string, SequenceDefinition>();
+        foreach (var sequence in file.Sequences)
+            if (string.IsNullOrWhiteSpace(sequence.Name) || !names.TryAdd(sequence.Name, sequence))
+                throw new InvalidDataException("序列名称为空或重复 " + sequence.Name);
+        if (!names.TryGetValue(file.EntryName, out var entry)) throw new InvalidDataException("缺少入口序列 " + file.EntryName);
+        if (!entry.Main.Any(s=>s.Enabled)) throw new InvalidDataException("入口序列 Main 需要至少一个启用步骤");
         HashSet<string> visiting=[], visited=[];
         void CheckCalls(string name)
         {

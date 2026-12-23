@@ -8,8 +8,10 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
     readonly Expressions expr = new();
     readonly Stopwatch clock = new();
     public Variables Watch { get; private set; } = new();
-    public void Check(SequenceFile file)
+    public void Check(SequenceFile file, string? startAt = null)
     {
+        if (startAt != null && !file.Sequences.Any(s => s.Name == startAt && s.Main.Any(step => step.Enabled)))
+            throw new InvalidDataException("选中的序列不存在或 Main 段没有启用步骤");
         foreach (var seq in file.Sequences)
             foreach (var s in seq.Setup.Concat(seq.Main).Concat(seq.Cleanup))
             {
@@ -17,19 +19,20 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                 if (s.Type is StepType.Action or StepType.NumericLimit or StepType.PassFail or StepType.StringValue or StepType.MultipleNumeric)
                     modules.Resolve(s.ModuleKey ?? "");
                 if (s.Type == StepType.SyncBarrier && batch == null) throw new InvalidDataException("需要 Batch 模式");
-                expr.Check(s, seq, file);
+                expr.Check(s, seq, file, seq.Name == startAt);
             }
     }
-    public async Task<StepStatus> RunAsync(SequenceFile file, ExecutionContext ctx, CancellationToken ct)
+    public async Task<StepStatus> RunAsync(SequenceFile file, ExecutionContext ctx, CancellationToken ct, string? startAt = null)
     {
-        Check(file);
+        Check(file, startAt);
         clock.Restart();
         Watch = new();
         Watch.Import("FileGlobals", file.FileGlobals);
         Watch["RunState.SocketIndex"] = (double)ctx.SocketIndex;
         Watch["RunState.UutSerialNumber"] = ctx.UutSerialNumber;
-        var status = await Run(file.Sequences.Single(q => q.Name == "MainSequence"), Watch, 0, ct, false);
-        await Emit("MainSequence", "Summary", new() { Id = "", Name = file.Name }, 0, status, null, "", clock.Elapsed.TotalMilliseconds);
+        var entry = startAt ?? file.EntryName;
+        var status = await Run(file.Sequences.Single(q => q.Name == entry), Watch, 0, ct, false);
+        await Emit(entry, "Summary", new() { Id = "", Name = file.Name }, 0, status, null, "", clock.Elapsed.TotalMilliseconds);
         return status;
 
         ValueTask Emit(string seq, string section, StepDefinition s, int attempt, StepStatus status, double? value, string message, double elapsed)

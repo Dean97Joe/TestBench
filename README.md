@@ -7,12 +7,21 @@
 1. 从项目根目录运行 `dotnet run --project src/TestPlatform.Desktop -c Release` 启动新版。压缩包内 app/Desktop 为旧版快照。
 2. 默认打开序列编辑器。「文件 → 打开」支持多选，也可以用 Ctrl+N 新建。标签上的 * 表示草稿未保存。Ctrl+Shift+S 另存为，Ctrl+W 关闭当前标签。各文件独立保留草稿、选择及校验结果。
 3. 拖动窗格标题可在主窗口编辑区内悬浮或重新停靠。移动主窗口时浮窗跟随，缩小编辑区时浮窗自动收回到边界内。图钉切换自动隐藏，× 关闭窗格。在「视图 → 窗格名」下显示或锁定位置。「视图 → 恢复默认布局」解除锁定并恢复五个窗格。所有文件共用本次会话的布局。
-4. 选中 Setup、Main 或 Cleanup，双击可用的步骤类型追加步骤。Tests 下的四种测试和根目录的 Action、Sequence Call、Statement 可插入。灰色条目仅供预览，悬停查看说明。User Defined Steps 是预留的自定义步骤文件夹。选中步骤时插在该步骤之后。「编辑」菜单支持同段移动和删除。步骤属性可改名称、模块、限值、条件和表达式。直接修改 JSON 后按 F7 重建预览。MainSequence 的 Main 段至少要有一个启用步骤。
-5. 选择 1 至 4 个工位（默认 1 个），按 F5，确认每个工位的 SN 后开始。测试使用当前文件的草稿快照，从 MainSequence 开始。每个工位独立显示多列记录，可单独停止、改 SN 后回车重测。全部清理完成后点「返回编辑」。
+4. 选中 Setup、Main 或 Cleanup，双击可用的步骤类型追加步骤。Tests 下的四种测试和根目录的 Action、Sequence Call、Statement 可插入。灰色条目仅供预览，悬停查看说明。User Defined Steps 是预留的自定义步骤文件夹。选中步骤时插在该步骤之后。「编辑」菜单支持同段移动和删除。步骤属性可改名称、模块、限值、条件和表达式。直接修改 JSON 后按 F7 重建预览。入口序列的 Main 段至少要有一个启用步骤。
+5. 选择 1 至 4 个工位（默认 1 个），按 F5，确认每个工位的 SN 后开始。测试使用当前文件的草稿快照，从文件入口（默认 MainSequence）开始。每个工位独立显示多列记录，可单独停止、改 SN 后回车重测。全部清理完成后点「返回编辑」。
 6. 默认示例测得 5.02 V，限值 4.9～5.1 V。复现失败可在「JSON 源码」将 m1 的 inputs 改为 `{"Channel":1,"SimVoltage":5.2}`，按 F7 检查后运行。预期 m1 执行三次，跳过 m2，执行 c1，最终 FAIL。关闭时放弃草稿可保留原样。
 7. 「执行 → 报告目录」打开 %LOCALAPPDATA%/TestPlatform/reports。每次运行按唯一 ID 新建 CSV 和 HTML。良率统计本次启动后返回最终状态的运行，分母含中止和执行错误。
 
 源码入口为 [TestPlatform.sln](TestPlatform.sln)，启动项目为 TestPlatform.Desktop。首次构建需还原 AvalonDock 及其 VS2013 主题依赖，构建输出在各项目 bin 目录。
+
+## 序列列表右键菜单
+
+- 右键选中序列。New Sequence 新建子序列，Run 加序列名表示单独运行该序列，本次重测沿用该入口。F5 和新版命令行始终使用文件入口。单独运行不执行调用方的 Setup 和 Cleanup，也不提供调用方参数。选中序列需有启用的 Main 步骤，仍须通过整份文件检查。
+- 序列列表获得焦点后支持 Ctrl+X、Ctrl+C、Ctrl+V、Delete 和 F2。入口不能剪切、复制或删除。被调用的子序列不能剪切或删除。重命名同步更新同文件的调用目标。
+- 剪贴板仅在当前程序内共享。跨文件粘贴会复制被调用的序列并自动处理重名，不复制 FileGlobals 或插件。粘贴后请按 F7 检查，并复核目标文件的全局变量值。
+- Advanced 支持排序和创建副本。Sequence Properties 可查看子序列统计和调用方并修改名称。Display Hierarchy Using 可切换调用方和被调用方，双击层级中的序列定位。View 和 Columns 调整紧凑显示、表头、入口标记及步骤数。
+- Sequence File Callbacks 在入口序列的 Setup 或 Cleanup 末尾添加显式 Sequence Call，可在步骤树中编辑和删除。它仅随入口运行，不在打开或关闭文件时执行。
+- 入口改名时写入可选字段 `entrySequence`，改回 MainSequence 时移除。旧文件无需迁移。旧版程序会拒绝含该字段的文件。此类文件请使用本次构建的桌面程序或 `dotnet run --project src/TestPlatform.Cli -c Release -- 文件路径 SN 1 check`。
 
 ## 命令行
 
@@ -29,7 +38,7 @@
 
 ## 序列约定
 
-- 使用 schemaVersion 1.0、唯一 MainSequence、独立 id 和明确的 type。未知字段及未支持的 FlowControl 会被拒绝。OnFail 可选 NextStep、GotoCleanup、Terminate 和同段向前跳至后续步骤的 GotoStep。
+- 使用 schemaVersion 1.0、唯一序列名称、独立 id 和明确的 type。未知字段及未支持的 FlowControl 会被拒绝。OnFail 可选 NextStep、GotoCleanup、Terminate 和同段向前跳至后续步骤的 GotoStep。
 - NumericLimit 支持 GELE、GTLT 和 EQ（使用 low）。MultipleNumeric 从 Data["Values"] 读取 double[]，所有通道使用同一限值。StringValue 使用 inputs.Expected 或 Pattern。PassFail 使用插件 Passed。Action 失败需抛异常。
 - SequenceCall 的 target 指向同文件子序列，inputs 作为 Parameters，outputMappings 按参数名回写。SyncBarrier 的 target 是汇合点名。Statement 使用 postExpression。输入用 `${Locals.Vout}` 绑定。变量需显式带作用域。
 - 支持算术、比较、短路逻辑、分号多语句、赋值与 +=、-=。函数有 Format、Abs、Min、Max、Round、Sqrt、Pow、Len、Trim、Iif。检查器做语法和部分符号校验，类型及插件数据须在运行时复核。

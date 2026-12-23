@@ -12,6 +12,7 @@ public partial class MainWindow : Window
     readonly Station station = new();
     SequenceEditor? Current => (Files.SelectedItem as ListBoxItem)?.Tag as SequenceEditor;
     int untitled;
+    readonly SequenceClipboard sequenceClipboard = new();
 
     public MainWindow()
     {
@@ -58,6 +59,7 @@ public partial class MainWindow : Window
 
     void AddTab(SequenceEditor editor)
     {
+        editor.ConnectSequenceMenu(sequenceClipboard, RunSequence);
         var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis };
         var close = new Button { Style = (Style)FindResource("Tool"), Content = "\uE711", FontSize = 10,
             Padding = new(5), Margin = new(9,0,0,0), ToolTip = "关闭文件" };
@@ -195,5 +197,5 @@ public partial class MainWindow : Window
     }
 
     void Help(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "双击步骤类型，插入到所选段或步骤后。编辑 JSON 后按 F7 检查。\n拖动窗格标题停靠或悬浮。在视图菜单锁定、隐藏或恢复窗格。\n选择工位数后按 F5，从当前文件的 MainSequence 开始运行。", "序列编辑器");
+        "双击步骤类型，插入到所选段或步骤后。编辑 JSON 后按 F7 检查。\n拖动窗格标题停靠或悬浮。在视图菜单锁定、隐藏或恢复窗格。\n按 F5 运行文件入口，右键序列可单独运行。", "序列编辑器");
 }
