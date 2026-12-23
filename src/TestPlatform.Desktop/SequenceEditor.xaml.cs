@@ -6,8 +6,53 @@ using System.Windows.Media;
 
 namespace TestPlatform;
 
-public partial class MainWindow
+public partial class SequenceEditor : Grid
 {
+    readonly Station station;
+    string saved;
+    string file;
+    internal string? PathName { get; private set; }
+    internal bool Dirty => saved != Draft.Text;
+    internal string Caption => file + (Dirty ? " *" : "");
+    internal string Status { get; private set; } = "";
+    internal string Count { get; private set; } = "";
+    internal string StepTitle { get; private set; } = "步骤树";
+    internal event Action? Updated;
+
+    // The docking host owns the layout. Each file owns its five independent views.
+    internal SequenceEditor(Station station, string? path, string text, int untitled = 0)
+    {
+        this.station = station;
+        InitializeComponent();
+        Children.Clear();
+        BuildPalette();
+        Modules.ItemsSource = station.Plugins.Keys;
+        PathName = path;
+        file = path == null ? $"未命名 {untitled}.seq.json" : System.IO.Path.GetFileName(path);
+        Draft.Text = text;
+        saved = path == null ? "" : Draft.Text;
+        Draft.TextChanged += (_, _) => DraftChanged();
+        if (path == null)
+        {
+            LoadDocument(JsonNode.Parse(text, new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject());
+            Notify("双击步骤类型，在 Main 段插入步骤");
+        }
+        else Preview();
+    }
+
+    internal void MarkSaved(string path)
+    {
+        PathName = path;
+        file = System.IO.Path.GetFileName(path);
+        saved = Draft.Text;
+        Notify("已保存 " + path);
+    }
+
+    internal void Notify(string message)
+    {
+        Status = message;
+        Updated?.Invoke();
+    }
     static readonly JsonSerializerOptions Pretty = new()
     {
         WriteIndented = true,
@@ -16,20 +61,22 @@ public partial class MainWindow
     JsonObject? document;
     bool writing;
     record Row(string Section, JsonObject? Step);
-    Row? Selected => (Steps.SelectedItem as ListBoxItem)?.Tag as Row;
+    Row? Selected => (Steps.SelectedItem as TreeViewItem)?.Tag as Row;
     JsonObject? Sequence => (Sequences.SelectedItem as ListBoxItem)?.Tag as JsonObject;
 
     void DraftChanged()
     {
-        FileLabel.Text = file + (Draft.Text == saved ? "" : " *");
-        Analysis.Text = Info.Text = "草稿已修改，请检查后运行";
+        Notify(Analysis.Text = "草稿已修改，请检查后运行");
         if (writing) return;
         document = null;
         Sequences.Items.Clear();
         Steps.Items.Clear();
         Variables.Items.Clear();
         Properties.Children.Clear();
-        CountLabel.Text = StepTitle.Text = "";
+        EnabledSetting.Content = null;
+        Count = "";
+        StepTitle = "步骤树";
+        Updated?.Invoke();
         SettingsTitle.Text = "请先检查 JSON 源码";
     }
 
@@ -45,13 +92,12 @@ public partial class MainWindow
         station.Check(Draft.Text);
         var root = JsonNode.Parse(Draft.Text, new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
         LoadDocument(root);
-        Analysis.Text = Info.Text = "结构、模块及表达式语法检查通过 · 未执行步骤";
+        Notify(Analysis.Text = "结构、模块及表达式语法检查通过 · 未执行步骤");
     }
 
     void LoadDocument(JsonObject root)
     {
         document = root;
-        FileLabel.Text = file + (Draft.Text == saved ? "" : " *");
         Sequences.Items.Clear();
         foreach (var node in root["sequences"]!.AsArray())
         {
@@ -64,7 +110,7 @@ public partial class MainWindow
     void SelectSequence(object sender, SelectionChangedEventArgs e)
     {
         if (Sequence is not { } seq) return;
-        StepTitle.Text = "步骤 · " + (seq["name"]?.ToString() ?? "MainSequence");
+        StepTitle = "步骤树   /   " + (seq["name"]?.ToString() ?? "MainSequence");
         Variables.Items.Clear();
         void Group(string title, JsonNode? values)
         {
@@ -82,18 +128,22 @@ public partial class MainWindow
         }
         Group("Locals", seq["locals"]);
         Group("FileGlobals", document!["fileGlobals"]);
-        RefreshSteps();
+        var main = seq["main"] as JsonArray;
+        RefreshSteps(main?.FirstOrDefault()?.AsObject());
     }
 
     void RefreshSteps(JsonObject? focus = null, string section = "Main")
     {
         Steps.Items.Clear();
         int count = 0;
-        ListBoxItem? selection = null;
+        TreeViewItem? selection = null;
         foreach (var name in new[] { "Setup", "Main", "Cleanup" })
         {
             var list = Sequence![name] as JsonArray;
-            var header = new ListBoxItem { Content = $"—  {name}  ({list?.Count ?? 0})", Tag = new Row(name, null),
+            var sectionTitle = new DockPanel();
+            sectionTitle.Children.Add(new TextBlock { Text = $"{name}   ({list?.Count ?? 0})" });
+            sectionTitle.Children.Add(new Border { Height = 1, Background = new SolidColorBrush(Color.FromRgb(223, 231, 238)), Margin = new(10,0,10,0) });
+            var header = new TreeViewItem { Header = sectionTitle, IsExpanded = true, Tag = new Row(name, null),
                 FontWeight = FontWeights.SemiBold, Foreground = Brushes.DarkSlateGray };
             Steps.Items.Add(header);
             if (name == section && focus == null) selection = header;
@@ -101,47 +151,59 @@ public partial class MainWindow
             foreach (var node in list)
             {
                 var step = node!.AsObject();
-                var item = new ListBoxItem { Tag = new Row(name, step) };
+                var item = new TreeViewItem { Tag = new Row(name, step), FontWeight = FontWeights.Normal };
                 UpdateRow(item, step);
-                Steps.Items.Add(item);
+                header.Items.Add(item);
                 if (ReferenceEquals(step, focus)) selection = item;
                 count++;
             }
         }
-        CountLabel.Text = $"步骤数  {count}";
-        Steps.SelectedItem = selection;
-        if (selection != null) Steps.ScrollIntoView(selection);
+        Count = $"步骤数  {count}";
+        if (selection != null)
+        {
+            selection.IsSelected = true;
+            selection.BringIntoView();
+        }
+        Updated?.Invoke();
     }
 
-    static void UpdateRow(ListBoxItem item, JsonObject step)
+    static void UpdateRow(TreeViewItem item, JsonObject step)
     {
         var grid = new Grid();
         var details = step["limits"] is JsonObject limits
             ? $"{limits["low"]} … {limits["high"]} {limits["units"]}"
             : (step["moduleKey"] ?? step["target"] ?? step["postExpression"])?.ToString() ?? "";
-        var cells = new[] { "    ▪  " + step["name"], step["type"]?.ToString() ?? "", details };
+        var cells = new[] { step["name"]?.ToString() ?? "", step["type"]?.ToString() ?? "", details };
         for (int i = 0; i < 3; i++)
         {
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new(i == 0 ? 4 : 3, GridUnitType.Star) });
             var cell = new TextBlock { Text = cells[i], ToolTip = cells[i], TextTrimming = TextTrimming.CharacterEllipsis,
-                Foreground = i == 1 ? Brushes.Teal : Brushes.Black };
+                Margin = new(i == 0 ? 27 : 0,0,5,0), Foreground = i == 1 ? Brushes.Teal : Brushes.Black };
             Grid.SetColumn(cell, i);
             grid.Children.Add(cell);
         }
-        item.Content = grid;
+        if (Enum.TryParse<StepType>(cells[1], true, out var kind))
+        {
+            var icon = StepIcon(kind);
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            icon.Margin = new(6,0,0,0);
+            grid.Children.Add(icon);
+        }
+        item.Header = grid;
         item.Opacity = step["enabled"]?.GetValue<bool>() == false ? .55 : 1;
     }
 
-    void SelectStep(object sender, SelectionChangedEventArgs e)
+    void SelectStep(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
         Properties.Children.Clear();
-        SettingsTitle.Text = "步骤设置";
-        if (Selected?.Step is not { } step || Steps.SelectedItem is not ListBoxItem item)
+        EnabledSetting.Content = null;
+        SettingsTitle.Text = "未选择步骤";
+        if (Selected?.Step is not { } step || Steps.SelectedItem is not TreeViewItem item)
         {
-            Properties.Children.Add(new TextBlock { Text = "未选择步骤。双击左侧步骤类型，插入到所选段。", Foreground = Brushes.SlateGray });
+            Properties.Children.Add(new TextBlock { Text = "双击步骤类型即可插入，选中步骤可编辑属性。", Foreground = Brushes.SlateGray });
             return;
         }
-        SettingsTitle.Text = $"步骤设置 · {step["type"]}    /    {step["id"]}";
+        SettingsTitle.Text = $"{step["type"]}    /    {step["id"]}";
         void Changed()
         {
             WriteDraft();
@@ -192,9 +254,25 @@ public partial class MainWindow
         }
         Field("前置条件", "precondition", 215);
         Field("后置表达式", "postExpression", 320);
-        var enabled = new CheckBox { Content = "启用", IsChecked = step["enabled"]?.GetValue<bool>() ?? true, Margin = new(6,26,0,0) };
+        var enabled = new CheckBox { Content = "启用步骤", IsChecked = step["enabled"]?.GetValue<bool>() ?? true };
         enabled.Click += (_, _) => { step["enabled"] = enabled.IsChecked == true; Changed(); };
-        Properties.Children.Add(enabled);
+        EnabledSetting.Content = enabled;
+    }
+
+    static TextBlock StepIcon(StepType kind)
+    {
+        var (icon, color) = kind switch
+        {
+            StepType.NumericLimit => ("\uE9D9", "#B35A18"),
+            StepType.MultipleNumeric => ("\uE9D2", "#9A4680"),
+            StepType.StringValue => ("\uE8D2", "#835BB6"),
+            StepType.Action => ("\uE713", "#1471B6"),
+            StepType.Statement => ("\uE943", "#167DA4"),
+            StepType.SequenceCall => ("\uE8B5", "#357BC0"),
+            _ => ("\uE73E", "#078156")
+        };
+        return new TextBlock { FontFamily = new("Segoe MDL2 Assets"), Text = icon, Width = 23,
+            VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)new BrushConverter().ConvertFromString(color)! };
     }
 
     void BuildPalette()
@@ -205,7 +283,10 @@ public partial class MainWindow
             Palette.Items.Add(group);
             foreach (var (name, kind) in entries)
             {
-                var item = new TreeViewItem { Header = "▪  " + name, Padding = new(2,4,2,4), Foreground = Brushes.Teal };
+                var line = new StackPanel { Orientation = Orientation.Horizontal };
+                line.Children.Add(StepIcon(kind));
+                line.Children.Add(new TextBlock { Text = name });
+                var item = new TreeViewItem { Header = line, Padding = new(0,5,0,5) };
                 item.MouseDoubleClick += (_, e) => { e.Handled = true; Insert(kind, name); };
                 group.Items.Add(item);
             }
@@ -217,7 +298,7 @@ public partial class MainWindow
 
     void Insert(StepType type, string name)
     {
-        if (Selected is not { } row || Sequence is not { } seq) { Info.Text = "请先检查源码并选择段"; return; }
+        if (Selected is not { } row || Sequence is not { } seq) { Notify("请先检查源码并选择段"); return; }
         var step = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true })
         {
             ["name"] = name, ["id"] = Guid.NewGuid().ToString("N"), ["type"] = type.ToString()
@@ -231,33 +312,22 @@ public partial class MainWindow
         Bottom.SelectedIndex = 0;
     }
 
-    void ChangeOrder(int delta)
+    internal void ChangeOrder(int delta)
     {
-        if (Selected is not { Step: { } step } row) { Info.Text = "请先选择步骤"; return; }
+        if (Selected is not { Step: { } step } row) { Notify("请先选择步骤"); return; }
         var list = step.Parent!.AsArray();
         int index = list.IndexOf(step);
         if (index + delta < 0 || index + delta >= list.Count) return;
-        if (delta == 0 && MessageBox.Show(this, $"删除步骤 {step["name"]}？", "删除步骤", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
+        if (delta == 0 && MessageBox.Show(Window.GetWindow(Steps) ?? Application.Current.MainWindow, $"删除步骤 {step["name"]}？", "删除步骤", MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         list.RemoveAt(index);
         if (delta != 0) list.Insert(index + delta, step);
         WriteDraft();
         RefreshSteps(delta == 0 ? null : step, row.Section);
     }
 
-    void NewFile(object sender, RoutedEventArgs e)
+    internal void AddSequence()
     {
-        if (!Discard()) return;
-        file = "Untitled.seq.json";
-        saved = "";
-        LoadDocument(JsonNode.Parse("""{"schemaVersion":"1.0","name":"Untitled","sequences":[{"name":"MainSequence","setup":[],"main":[],"cleanup":[]}]}""",
-            new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject());
-        WriteDraft();
-        Bottom.SelectedIndex = 0;
-    }
-
-    void AddSequence(object sender, RoutedEventArgs e)
-    {
-        if (document == null) { Info.Text = "请先检查源码"; return; }
+        if (document == null) { Notify("请先检查源码"); return; }
         var list = document["sequences"]!.AsArray();
         int i = 1;
         while (list.Any(n => n!["name"]?.ToString() == $"Sequence{i}")) i++;
@@ -267,19 +337,17 @@ public partial class MainWindow
         Sequences.SelectedIndex = list.Count - 1;
     }
 
-    void MoveUp(object sender, RoutedEventArgs e) => ChangeOrder(-1);
-    void MoveDown(object sender, RoutedEventArgs e) => ChangeOrder(1);
-    void RemoveStep(object sender, RoutedEventArgs e) => ChangeOrder(0);
-    void GoBoard(object sender, RoutedEventArgs e) => Board.IsChecked = true;
-    void CloseWindow(object sender, RoutedEventArgs e) => Close();
-    void ShowSettings(object sender, RoutedEventArgs e) => Bottom.SelectedIndex = 0;
-    void ShowSource(object sender, RoutedEventArgs e) => Bottom.SelectedIndex = 2;
-    void Check(object sender, RoutedEventArgs e)
+    internal void Check()
     {
-        try { Preview(); }
-        catch (Exception ex) { Analysis.Text = Info.Text = ex.Message; }
+        try
+        {
+            if (document == null) Preview();
+            else
+            {
+                station.Check(Draft.Text);
+                Notify(Analysis.Text = "结构、模块及表达式语法检查通过 · 未执行步骤");
+            }
+        }
+        catch (Exception ex) { Notify(Analysis.Text = ex.Message); Bottom.SelectedIndex = 1; }
     }
-    void Analyze(object sender, RoutedEventArgs e) => Bottom.SelectedIndex = 1;
-    void Help(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-        "选中段或步骤，双击左侧类型插入。底部编辑基本设置，输入映射请在 JSON 源码中修改。\n修改源码后点击 ✓ 检查。工位看板始终从 MainSequence 开始。", "序列编辑器");
 }

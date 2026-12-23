@@ -1,213 +1,135 @@
-<Window x:Class="TestPlatform.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="TestPlatform · 自动化测试工作站" Width="1280" Height="800" MinWidth="960" MinHeight="620" Background="#EFF3F8" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#192D47" WindowStartupLocation="CenterScreen" UseLayoutRounding="True">
+<Window x:Class="TestPlatform.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ad="clr-namespace:AvalonDock;assembly=AvalonDock"
+ Title="TestPlatform  ·  序列编辑器" Width="1340" Height="820" MinWidth="960" MinHeight="620"
+ FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#263548" Background="#EFF2F6"
+ WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
  <Window.Resources>
-  <BooleanToVisibilityConverter x:Key="Visible"/>
-  <Style TargetType="Border" x:Key="Panel">
-   <Setter Property="Background" Value="White"/>
-   <Setter Property="CornerRadius" Value="8"/>
-   <Setter Property="BorderBrush" Value="#D8E1EC"/>
-   <Setter Property="BorderThickness" Value="1"/>
+  <Style x:Key="Tool" TargetType="Button">
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Foreground" Value="#263950"/>
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+   <Setter Property="FontSize" Value="16"/>
+   <Setter Property="Padding" Value="9,7"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Face" CornerRadius="3" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#D7E8F9"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#B3D2ED"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
   </Style>
-  <Style TargetType="Button">
-   <Setter Property="Padding" Value="15,8"/>
-   <Setter Property="Margin" Value="4,0"/>
-   <Setter Property="Foreground" Value="#233D5E"/>
-   <Setter Property="Background" Value="#EAF0F7"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value>
-    <ControlTemplate TargetType="Button">
-     <Border Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
-      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-     </Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".82"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".66"/></Trigger>
-      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value></Setter>
+  <Style x:Key="TextTool" TargetType="Button" BasedOn="{StaticResource Tool}">
+   <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
+   <Setter Property="FontSize" Value="13"/>
   </Style>
-  <Style TargetType="RadioButton">
-   <Setter Property="Foreground" Value="#354458"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value>
-    <ControlTemplate TargetType="RadioButton">
-     <Border Padding="20,0" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,0,3">
-      <ContentPresenter VerticalAlignment="Center"/>
-     </Border>
-     <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#EDF4F5"/></Trigger>
-      <Trigger Property="IsChecked" Value="True">
-       <Setter Property="Foreground" Value="#006957"/><Setter Property="Background" Value="#E4F6F4"/><Setter Property="BorderBrush" Value="#009C82"/>
-      </Trigger>
-      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
-     </ControlTemplate.Triggers>
-    </ControlTemplate>
-   </Setter.Value></Setter>
-   <Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Background" Value="Transparent"/>
-  </Style>
-  <Style TargetType="DataGridColumnHeader">
-   <Setter Property="Background" Value="#F3F6FA"/><Setter Property="Foreground" Value="#526781"/>
-   <Setter Property="Padding" Value="10,7"/>
-  </Style>
-  <Style TargetType="TextBlock" x:Key="Cell">
-   <Setter Property="Margin" Value="9,0"/><Setter Property="VerticalAlignment" Value="Center"/>
-   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-   <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+  <Style x:Key="Rule" TargetType="Border">
+   <Setter Property="Width" Value="1"/><Setter Property="Height" Value="20"/>
+   <Setter Property="Background" Value="#CFD6DF"/><Setter Property="Margin" Value="7,0"/>
   </Style>
  </Window.Resources>
- <DockPanel Background="White">
-  <DockPanel DockPanel.Dock="Bottom" Background="#F2F4F5" Height="26">
-   <TextBlock Text="离线模拟" Foreground="#007B66" Margin="10,3"/>
-   <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}"/>
-   <TextBlock x:Name="CountLabel" Margin="10,3"/>
-   <TextBlock x:Name="Info" Margin="10,3" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+ <DockPanel>
+  <DockPanel DockPanel.Dock="Bottom" Background="#244565" Height="26" TextElement.Foreground="White">
+   <TextBlock Text="离线模拟" Padding="14,4" Background="#146D72"/>
+   <TextBlock x:Name="CountLabel" DockPanel.Dock="Right" Padding="12,4"/>
+   <TextBlock x:Name="Info" Padding="12,4" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
-  <DockPanel DockPanel.Dock="Top" Background="White">
-   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-    <RadioButton x:Name="Editor" Content="序列编辑" IsChecked="True"/>
-    <RadioButton x:Name="Board" Content="工位看板"/>
-   </StackPanel>
-   <StackPanel IsEnabled="{Binding IsEnabled,ElementName=Editor}">
-    <Menu Background="White" Padding="2">
-     <MenuItem Header="文件"><MenuItem Header="新建序列文件" Click="NewFile"/><MenuItem Header="打开…" Click="Open"/><MenuItem Header="另存为…" Click="Save"/><MenuItem Header="关闭窗口" Click="CloseWindow"/></MenuItem>
-     <MenuItem Header="编辑"><MenuItem Header="新增子序列" Click="AddSequence"/><MenuItem Header="上移步骤" Click="MoveUp"/><MenuItem Header="下移步骤" Click="MoveDown"/><MenuItem Header="删除步骤" Click="RemoveStep"/></MenuItem>
-     <MenuItem Header="视图"><MenuItem Header="步骤设置" Click="ShowSettings"/><MenuItem Header="分析结果" Click="Analyze"/><MenuItem Header="JSON 源码" Click="ShowSource"/></MenuItem>
-     <MenuItem Header="执行"><MenuItem Header="检查并更新预览" Click="Check"/><MenuItem Header="转到工位看板" Click="GoBoard"/><MenuItem Header="报告目录" Click="ViewReports"/></MenuItem>
-     <MenuItem Header="帮助"><MenuItem Header="编辑器操作" Click="Help"/></MenuItem>
-    </Menu>
-    <StackPanel Orientation="Horizontal" Margin="4,1,0,3">
-     <StackPanel.Resources>
-      <Style TargetType="Button"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="16"/><Setter Property="Width" Value="30"/><Setter Property="Height" Value="27"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Background" Value="White"/></Style>
-     </StackPanel.Resources>
-     <Button ToolTip="新建" Content="&#xE7C3;" Click="NewFile"/>
-     <Button ToolTip="打开" Content="&#xE8E5;" Click="Open"/>
-     <Button ToolTip="另存为" Content="&#xE792;" Click="Save"/>
-     <Button ToolTip="新增子序列" Content="&#xE710;" Click="AddSequence"/>
-     <Button ToolTip="上移" Content="&#xE74A;" Click="MoveUp"/>
-     <Button ToolTip="下移" Content="&#xE74B;" Click="MoveDown"/>
-     <Button ToolTip="删除步骤" Content="&#xE74D;" Click="RemoveStep"/>
-     <Button ToolTip="JSON 源码" Content="&#xE943;" Click="ShowSource"/>
-     <Button ToolTip="检查并更新预览" Content="&#xE73E;" Click="Check"/>
-     <Button ToolTip="转到工位看板" Content="&#xE768;" Click="GoBoard"/>
-     <Button ToolTip="帮助" Content="&#xE897;" Click="Help"/>
-    </StackPanel>
-   </StackPanel>
-  </DockPanel>
-  <Border DockPanel.Dock="Top" Height="1" Background="#CBD1D5"/>
   <Grid>
-   <DockPanel Margin="16,0,16,14" Visibility="{Binding IsChecked,ElementName=Board,Converter={StaticResource Visible}}">
-    <DockPanel DockPanel.Dock="Top" Height="62">
-     <TextBlock DockPanel.Dock="Right" x:Name="Yield" VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold"/>
-     <TextBlock Text="测试序列" Foreground="#60748D" VerticalAlignment="Center" Margin="5,0,14,0"/>
-     <TextBlock x:Name="FileLabel" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
-    </DockPanel>
-    <UniformGrid DockPanel.Dock="Top" Rows="1" Columns="2" x:Name="Cards" Margin="-6,0,-6,14"/>
-    <Border Style="{StaticResource Panel}">
-     <DockPanel Margin="1">
-      <DockPanel DockPanel.Dock="Top" Margin="16,10,8,10">
-       <Button Click="StopAll" DockPanel.Dock="Right" Background="#B93448" Foreground="White" x:Name="StopBoth" IsEnabled="False"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE71A;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="全部停止"/></StackPanel></Button>
-       <Button Click="ViewReports" DockPanel.Dock="Right"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="报告目录"/></StackPanel></Button>
-       <TextBlock VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Text="执行记录"/>
-       <TextBlock Text="最近 500 条" Foreground="#687C94" VerticalAlignment="Center" Margin="12,0"/>
-      </DockPanel>
-      <Grid>
-       <DataGrid x:Name="Log" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EDF1F6" Background="White" BorderThickness="0" HeadersVisibility="Column" RowHeight="32">
-        <DataGrid.Columns>
-         <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="118" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="工位" Binding="{Binding Socket}" Width="58" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="序列号" Binding="{Binding Serial}" Width="120" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="阶段" Binding="{Binding Section}" Width="82" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="步骤" Binding="{Binding Name}" Width="160" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="次数" Binding="{Binding Attempt}" Width="58" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="92" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="测量值" Binding="{Binding Value}" Width="92" ElementStyle="{StaticResource Cell}"/>
-         <DataGridTextColumn Header="消息" Binding="{Binding Message}" Width="*" MinWidth="92" ElementStyle="{StaticResource Cell}"/>
-        </DataGrid.Columns>
-       </DataGrid>
-       <TextBlock Text="等待测试开始，执行记录将在这里显示" Margin="0,30,0,0" Foreground="#71859D" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-        <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding HasItems,ElementName=Log}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-       </TextBlock>
-      </Grid>
-     </DockPanel>
+   <DockPanel x:Name="Shell">
+    <Menu DockPanel.Dock="Top" Background="White" Padding="4,3">
+     <MenuItem Header="文件(_F)">
+      <MenuItem Header="新建序列文件" Click="NewFile" InputGestureText="Ctrl+N"/>
+      <MenuItem Header="打开…" Click="Open" InputGestureText="Ctrl+O"/>
+      <MenuItem Header="另存为…" Click="Save" InputGestureText="Ctrl+Shift+S"/>
+      <Separator/><MenuItem Header="关闭当前文件" Click="CloseCurrent" InputGestureText="Ctrl+W"/>
+      <MenuItem Header="退出" Click="CloseWindow"/>
+     </MenuItem>
+     <MenuItem Header="编辑(_E)">
+      <MenuItem Header="新增子序列" Click="AddSequence"/>
+      <MenuItem Header="上移步骤" Click="MoveUp"/><MenuItem Header="下移步骤" Click="MoveDown"/>
+      <MenuItem Header="删除步骤…" Click="RemoveStep"/>
+     </MenuItem>
+     <MenuItem Header="视图(_V)" x:Name="Views">
+      <MenuItem Header="分析结果" Click="Analyze"/><MenuItem Header="JSON 源码" Click="ShowSource"/>
+      <Separator/>
+     </MenuItem>
+     <MenuItem Header="执行(_R)">
+      <MenuItem Header="运行当前序列文件…" Click="Run" InputGestureText="F5"/>
+      <MenuItem Header="检查并更新预览" Click="Check" InputGestureText="F7"/>
+      <MenuItem Header="报告目录" Click="ViewReports"/>
+     </MenuItem>
+     <MenuItem Header="帮助(_H)"><MenuItem Header="操作说明" Click="Help"/></MenuItem>
+    </Menu>
+    <Border DockPanel.Dock="Top" Background="#F7F9FB" BorderBrush="#D6DFE8" BorderThickness="0,1" Padding="6,3">
+     <StackPanel Orientation="Horizontal">
+      <StackPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource Tool}"/></StackPanel.Resources>
+      <Button ToolTip="新建 (Ctrl+N)" Content="&#xE7C3;" Click="NewFile"/>
+      <Button ToolTip="打开文件 (Ctrl+O)" Content="&#xE8E5;" Click="Open"/>
+      <Button ToolTip="另存为 (Ctrl+Shift+S)" Content="&#xE792;" Click="Save"/>
+      <Border Style="{StaticResource Rule}"/>
+      <Button ToolTip="新增子序列" Content="&#xE710;" Click="AddSequence"/>
+      <Button ToolTip="上移步骤" Content="&#xE74A;" Click="MoveUp"/>
+      <Button ToolTip="下移步骤" Content="&#xE74B;" Click="MoveDown"/>
+      <Button ToolTip="删除步骤" Content="&#xE74D;" Click="RemoveStep"/>
+      <Border Style="{StaticResource Rule}"/>
+      <Button ToolTip="JSON 源码" Content="&#xE943;" Click="ShowSource"/>
+      <Button Style="{StaticResource TextTool}" Click="Check" ToolTip="检查并更新预览 (F7)">
+       <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" Foreground="#1475BC" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="检查"/></StackPanel>
+      </Button>
+      <Border Style="{StaticResource Rule}"/>
+      <ComboBox x:Name="StationCount" SelectedIndex="0" VerticalAlignment="Center" Padding="7,4" ToolTip="并行工位数量">
+       <ComboBoxItem>1 个工位</ComboBoxItem><ComboBoxItem>2 个工位</ComboBoxItem>
+       <ComboBoxItem>3 个工位</ComboBoxItem><ComboBoxItem>4 个工位</ComboBoxItem>
+      </ComboBox>
+      <Button Style="{StaticResource TextTool}" Margin="6,0" Click="Run" ToolTip="运行当前序列文件 (F5)">
+       <StackPanel Orientation="Horizontal"><TextBlock Text="▶" Foreground="#00835B" Margin="0,0,6,0"/><TextBlock Text="运行" FontWeight="SemiBold"/></StackPanel>
+      </Button>
+     </StackPanel>
     </Border>
-   </DockPanel>
-
-   <Grid Visibility="{Binding IsChecked,ElementName=Editor,Converter={StaticResource Visible}}">
-    <Grid.Resources>
-     <Style TargetType="TextBlock" x:Key="Heading"><Setter Property="FontSize" Value="17"/><Setter Property="Margin" Value="8,4,0,6"/></Style>
-     <Style TargetType="GridSplitter"><Setter Property="Background" Value="#DCE0E2"/><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="ShowsPreview" Value="True"/></Style>
-     <Style TargetType="ListBox"><Setter Property="BorderThickness" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
-     <Style TargetType="ListBoxItem">
-      <Setter Property="Padding" Value="4,3"/>
-      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-       <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
-       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F0F5F7"/></Trigger>
-        <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#D9F4F0"/></Trigger>
-       </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-      <Setter Property="Background" Value="Transparent"/>
-     </Style>
-    </Grid.Resources>
-    <Grid.RowDefinitions><RowDefinition Height="7*" MinHeight="225"/><RowDefinition Height="3"/><RowDefinition Height="3*" MinHeight="142"/></Grid.RowDefinitions>
+    <ListBox x:Name="Files" DockPanel.Dock="Top" SelectionChanged="SwitchFile" Background="#E6EBF1" BorderThickness="0" Padding="4,3,4,0"
+             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+     <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+     <ListBox.ItemContainerStyle>
+      <Style TargetType="ListBoxItem">
+       <Setter Property="Template"><Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+         <Border x:Name="Tab" Padding="12,4,5,5" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,2,0,0">
+          <ContentPresenter/>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tab" Property="Background" Value="#F5F9FF"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="Tab" Property="Background" Value="White"/><Setter TargetName="Tab" Property="BorderBrush" Value="#0078BD"/></Trigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </Setter.Value></Setter>
+      </Style>
+     </ListBox.ItemContainerStyle>
+    </ListBox>
     <Grid>
-     <Grid.ColumnDefinitions><ColumnDefinition Width="16*" MinWidth="140"/><ColumnDefinition Width="3"/><ColumnDefinition Width="16*" MinWidth="115"/><ColumnDefinition Width="3"/><ColumnDefinition Width="48*" MinWidth="320"/><ColumnDefinition Width="3"/><ColumnDefinition Width="20*" MinWidth="155"/></Grid.ColumnDefinitions>
-     <DockPanel>
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="插入面板"/>
-      <Expander DockPanel.Dock="Bottom" Header="已加载模块" Margin="5">
-       <ScrollViewer MaxHeight="110" HorizontalScrollBarVisibility="Auto"><ItemsControl x:Name="Modules"/></ScrollViewer>
-      </Expander>
-      <TextBlock DockPanel.Dock="Top" Background="#F4F6F7" Padding="10,5" Text="步骤类型"/>
-      <TreeView x:Name="Palette" BorderThickness="0" Padding="2" ToolTip="双击类型，在所选步骤后或所选段末尾插入"/>
-     </DockPanel>
-     <GridSplitter Grid.Column="1"/>
-     <Border Grid.Column="2" Grid.ColumnSpan="5" VerticalAlignment="Top" BorderBrush="#D8DDDF" BorderThickness="0,0,0,1">
-      <Border Background="#E4F6F4" HorizontalAlignment="Left" BorderBrush="#00A58B" BorderThickness="0,0,0,2" Padding="12,6">
-       <TextBlock Text="{Binding Text,ElementName=FileLabel}" TextTrimming="CharacterEllipsis" MaxWidth="480"/>
-      </Border>
-     </Border>
-     <DockPanel Grid.Column="2" Margin="0,34,0,0">
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="序列"/>
-      <TextBlock DockPanel.Dock="Top" Background="#F4F6F7" Padding="9,5" Text="序列名称"/>
-      <ListBox x:Name="Sequences" SelectionChanged="SelectSequence"/>
-     </DockPanel>
-     <GridSplitter Grid.Column="3" Margin="0,34,0,0"/>
-     <DockPanel Grid.Column="4" Margin="0,34,0,0">
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" x:Name="StepTitle" TextTrimming="CharacterEllipsis"/>
-      <Grid DockPanel.Dock="Top" Background="#F4F6F7" Height="28">
-       <Grid.ColumnDefinitions><ColumnDefinition Width="4*"/><ColumnDefinition Width="3*"/><ColumnDefinition Width="3*"/></Grid.ColumnDefinitions>
-       <TextBlock Margin="10,4" Text="步骤"/><TextBlock Grid.Column="1" Margin="6,4" Text="描述"/><TextBlock Grid.Column="2" Margin="6,4" Text="设置"/>
-      </Grid>
-      <ListBox x:Name="Steps" SelectionChanged="SelectStep" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
-     </DockPanel>
-     <GridSplitter Grid.Column="5" Margin="0,34,0,0"/>
-     <DockPanel Grid.Column="6" Margin="0,34,0,0">
-      <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="变量"/>
-      <UniformGrid DockPanel.Dock="Top" Background="#F4F6F7" Rows="1"><TextBlock Padding="10,5" Text="名称"/><TextBlock Padding="8,5" Text="值"/></UniformGrid>
-      <TreeView x:Name="Variables" BorderThickness="0"/>
-     </DockPanel>
+     <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock Text="未打开序列文件" FontSize="20" Margin="12" Foreground="#5D7188"/>
+      <Button Style="{StaticResource TextTool}" Click="Open" Content="打开序列文件…"/>
+      <Button Style="{StaticResource TextTool}" Click="NewFile" Content="新建序列文件"/>
+     </StackPanel>
+     <ad:DockingManager x:Name="DockHost" GridSplitterWidth="4" GridSplitterHeight="4" AllowMixedOrientation="True"/>
     </Grid>
-    <GridSplitter Grid.Row="1" ResizeDirection="Rows"/>
-    <TabControl x:Name="Bottom" Grid.Row="2" TabStripPlacement="Bottom" BorderThickness="0" Padding="1">
-     <TabControl.Resources>
-      <Style TargetType="TabItem"><Setter Property="Template"><Setter.Value>
-       <ControlTemplate TargetType="TabItem"><Border Padding="14,5" Background="{TemplateBinding Background}" BorderThickness="0,2,0,0" BorderBrush="{TemplateBinding BorderBrush}"><ContentPresenter ContentSource="Header"/></Border>
-        <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="BorderBrush" Value="#00A58B"/><Setter Property="Background" Value="#E4F6F4"/></Trigger></ControlTemplate.Triggers>
-       </ControlTemplate>
-      </Setter.Value></Setter><Setter Property="BorderBrush" Value="#D8DDDF"/></Style>
-     </TabControl.Resources>
-     <TabItem Header="步骤设置">
-      <DockPanel>
-       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" x:Name="SettingsTitle" Text="步骤设置"/>
-       <ScrollViewer VerticalScrollBarVisibility="Auto"><WrapPanel x:Name="Properties" Margin="10,2"/></ScrollViewer>
-      </DockPanel>
-     </TabItem>
-     <TabItem Header="分析结果"><TextBox x:Name="Analysis" IsReadOnly="True" TextWrapping="Wrap" Padding="15" BorderThickness="0" VerticalScrollBarVisibility="Auto"/></TabItem>
-     <TabItem Header="JSON 源码"><TextBox x:Name="Draft" FontFamily="Consolas, Microsoft YaHei UI" FontSize="14" AcceptsReturn="True" AcceptsTab="True" Padding="8" BorderThickness="0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"/></TabItem>
-    </TabControl>
-   </Grid>
+   </DockPanel>
+   <DockPanel x:Name="Testing" Visibility="Collapsed" Background="#EDF1F6">
+    <DockPanel DockPanel.Dock="Top" Background="White" LastChildFill="True">
+     <Button DockPanel.Dock="Right" Margin="6" Style="{StaticResource TextTool}" x:Name="Back" Content="返回编辑" Click="ReturnToEditor"/>
+     <Button DockPanel.Dock="Right" Margin="6" Style="{StaticResource TextTool}" Content="报告目录" Click="ViewReports"/>
+     <Button DockPanel.Dock="Right" Margin="6" Style="{StaticResource TextTool}" x:Name="StopBoth" Content="全部停止" Foreground="Firebrick" Click="StopAll"/>
+     <TextBlock x:Name="Yield" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="15,0"/>
+     <TextBlock x:Name="RunTitle" FontSize="16" FontWeight="SemiBold" Margin="14,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <UniformGrid x:Name="Stations" Margin="3"/>
+   </DockPanel>
   </Grid>
  </DockPanel>
 </Window>

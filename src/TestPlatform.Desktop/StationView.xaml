@@ -1,0 +1,49 @@
+<UserControl x:Class="TestPlatform.StationView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <DockPanel Background="White" Margin="3">
+  <DockPanel DockPanel.Dock="Top" Margin="10,8">
+   <TextBlock x:Name="Number" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15" Margin="0,0,14,0"/>
+   <Button DockPanel.Dock="Right" x:Name="Stop" Content="停止" Padding="12,4" Margin="6,0,0,0"/>
+   <Button DockPanel.Dock="Right" x:Name="Start" Content="重测" Padding="12,4"/>
+   <TextBlock DockPanel.Dock="Right" x:Name="State" VerticalAlignment="Center" FontWeight="Bold" FontSize="16" Margin="12,0"/>
+   <TextBlock Text="SN" VerticalAlignment="Center" Margin="0,0,6,0"/>
+   <TextBox x:Name="Serial" Padding="6,4" MaxWidth="350" HorizontalAlignment="Stretch" VerticalContentAlignment="Center"/>
+  </DockPanel>
+  <DataGrid x:Name="Log" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
+    GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E6ECF3" Background="White" BorderThickness="0"
+    HeadersVisibility="Column" RowHeight="30" AlternatingRowBackground="#F8FAFD">
+   <DataGrid.Resources>
+    <Style TargetType="DataGridColumnHeader">
+     <Setter Property="Background" Value="#E4EBF3"/><Setter Property="Foreground" Value="#36516F"/>
+     <Setter Property="Padding" Value="7,6"/>
+    </Style>
+    <Style x:Key="Cell" TargetType="TextBlock">
+     <Setter Property="Margin" Value="6,0"/><Setter Property="VerticalAlignment" Value="Center"/>
+     <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+     <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+    </Style>
+    <Style x:Key="Status" TargetType="TextBlock" BasedOn="{StaticResource Cell}">
+     <Setter Property="FontWeight" Value="SemiBold"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding Status}" Value="Passed"><Setter Property="Foreground" Value="#00764D"/></DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="Failed"><Setter Property="Foreground" Value="#B62436"/></DataTrigger>
+      <DataTrigger Binding="{Binding Status}" Value="Error"><Setter Property="Foreground" Value="#B62436"/></DataTrigger>
+     </Style.Triggers>
+    </Style>
+   </DataGrid.Resources>
+   <DataGrid.Columns>
+    <DataGridTextColumn Header="阶段" Binding="{Binding Section}" Width="76" MinWidth="76" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="步骤" Binding="{Binding Name}" Width="2*" MinWidth="165" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="状态" Binding="{Binding Status}" Width="90" MinWidth="90" ElementStyle="{StaticResource Status}"/>
+    <DataGridTextColumn Header="测量值" Binding="{Binding Value}" Width="74" MinWidth="74" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="次数" Binding="{Binding Attempt}" Width="50" MinWidth="50" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="耗时 (ms)" Binding="{Binding DurationMs,StringFormat=F1}" Width="82" MinWidth="82" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="消息" Binding="{Binding Message}" Width="*" MinWidth="110" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="时间" Binding="{Binding Time,StringFormat=HH:mm:ss.fff}" Width="112" MinWidth="112" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="序列号" Binding="{Binding Serial}" Width="112" MinWidth="112" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="序列" Binding="{Binding Sequence}" Width="136" MinWidth="136" ElementStyle="{StaticResource Cell}"/>
+    <DataGridTextColumn Header="运行 ID" Binding="{Binding RunId}" Width="270" MinWidth="270" ElementStyle="{StaticResource Cell}"/>
+   </DataGrid.Columns>
+  </DataGrid>
+ </DockPanel>
+</UserControl>

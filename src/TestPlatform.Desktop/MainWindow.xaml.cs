@@ -1,125 +1,199 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
-using System.IO;
-using System.Diagnostics;
+
 namespace TestPlatform;
 
 public partial class MainWindow : Window
 {
     readonly Station station = new();
-    readonly Dictionary<int, CancellationTokenSource> active = [];
-    readonly string reports = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TestPlatform", "reports");
-    int total, passed;
-    string saved = "";
-    string file = Path.GetFileName(SequenceJson.Sample);
-    bool Discard() => Draft.Text == saved || MessageBox.Show("放弃未保存的序列修改？", "序列草稿", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
+    SequenceEditor? Current => (Files.SelectedItem as ListBoxItem)?.Tag as SequenceEditor;
+    int untitled;
+
     public MainWindow()
     {
         InitializeComponent();
-        BuildPalette(); Modules.ItemsSource = station.Plugins.Keys;
-        Draft.Text = File.ReadAllText(SequenceJson.Sample); saved = Draft.Text;
-        Draft.TextChanged += (_, _) => { DraftChanged(); };
-        Preview();
-        for (int i = 0; i < 2; i++) AddSocket(i);
-        Stats();
+        InitializeDocks();
+        OpenPath(SequenceJson.Sample);
+        PreviewKeyDown += Shortcuts;
         Closing += (_, e) =>
         {
-            if (active.Count > 0) { e.Cancel = true; StopAll(this, new()); Info.Text = "正在清理，完成后请再次关闭"; return; }
-            e.Cancel = !Discard();
+            if (active.Count != 0)
+            {
+                e.Cancel = true;
+                StopAll(this, new());
+                Info.Text = "正在清理，完成后请再次关闭";
+                return;
+            }
+            foreach (ListBoxItem tab in Files.Items)
+                if (!ConfirmClose((SequenceEditor)tab.Tag)) { e.Cancel = true; return; }
         };
         Closed += (_, _) => station.Dispose();
     }
-    void Stats() => Yield.Text = $"通过 {passed}   /   完成 {total}      良率 {(total == 0 ? "—" : ((double)passed / total).ToString("P1"))}";
-    void AddSocket(int i)
+
+    void Shortcuts(object sender, KeyEventArgs e)
     {
-        var body = new StackPanel();
-        var card = new Border { Style = (Style)FindResource("Panel"), Child = body, Padding = new(20,16,20,16), Margin = new(6,0,6,0) };
-        Cards.Children.Add(card);
-        var heading = new DockPanel();
-        var state = new TextBlock { Text = "就绪", FontSize = 21, FontWeight = FontWeights.Bold, Foreground = Brushes.Teal };
-        DockPanel.SetDock(state, Dock.Right);
-        heading.Children.Add(state);
-        heading.Children.Add(new TextBlock { Text = $"工位  {i + 1:00}", FontSize = 20, FontWeight = FontWeights.SemiBold });
-        var label = new TextBlock { Text = "产品序列号  /  SN", Foreground = Brushes.SlateGray, Margin = new(0,14,0,6) };
-        var sn = new TextBox { ToolTip = "扫描或输入 SN 后按回车", Text = $"DEMO-{i + 1:00}", FontSize = 19,
-            FontFamily = new("Consolas, Microsoft YaHei UI"), Padding = new(10,7,10,7), BorderBrush = Brushes.LightSteelBlue };
-        var bar = new ProgressBar { Height = 3, Margin = new(0,10,0,10), BorderThickness = new(0), Foreground = Brushes.Teal, Background = Brushes.AliceBlue };
-        var start = new Button { Content = "▶   开始测试", Background = Brushes.Teal, Foreground = Brushes.White, Margin = new(0,0,8,0), FontSize = 15 };
-        var stop = new Button { Content = "■   停止", IsEnabled = false, Width = 100, Margin = new(0) };
-        var buttons = new DockPanel();
-        DockPanel.SetDock(stop, Dock.Right);
-        buttons.Children.Add(stop); buttons.Children.Add(start);
-        foreach (var child in new UIElement[] { heading, label, sn, bar, buttons }) body.Children.Add(child);
-        stop.Click += (_, _) => { if (active.TryGetValue(i, out var c)) c.Cancel(); };
-        sn.KeyDown += (_, e) => { if (e.Key == Key.Enter && start.IsEnabled) start.RaiseEvent(new(Button.ClickEvent)); };
-        start.Click += async (_, _) =>
+        if (!Shell.IsVisible) return;
+        var keys = Keyboard.Modifiers;
+        RoutedEventHandler? handler = (keys, e.Key) switch
         {
-            if (active.ContainsKey(i) || string.IsNullOrWhiteSpace(sn.Text)) { Info.Text = "请先输入 SN"; return; }
-            using var c = new CancellationTokenSource();
-            active.Add(i, c);
-            Editor.IsEnabled = start.IsEnabled = sn.IsEnabled = false;
-            StopBoth.IsEnabled = stop.IsEnabled = bar.IsIndeterminate = true;
-            state.Text = "运行中"; state.Foreground = Brushes.DarkSlateBlue;
-            try
-            {
-                var json = Draft.Text; var serial = sn.Text.Trim();
-                var progress = new Progress<TestEvent>(row =>
-                {
-                    Log.Items.Add(new
-                    {
-                        Time = row.Time.ToString("HH:mm:ss.fff"), Socket = $"{i + 1:00}", row.Serial,
-                        row.Section, row.Name, row.Attempt, row.Status, row.Value, row.Message
-                    });
-                    if (Log.Items.Count > 500) Log.Items.RemoveAt(0);
-                    Log.ScrollIntoView(Log.Items[Log.Items.Count - 1]);
-                });
-                var result = await Task.Run(() => station.StartAsync(json, i, serial, reports, c.Token, progress));
-                total++;
-                if (result == StepStatus.Passed) passed++;
-                state.Text = result switch { StepStatus.Passed => "PASS", StepStatus.Failed => "FAIL", StepStatus.Terminated => "已中止", _ => "ERROR" };
-                state.Foreground = result == StepStatus.Passed ? Brushes.DarkGreen : Brushes.Firebrick;
-                Stats(); Info.Text = "报告已写入 " + reports;
-            }
-            catch (Exception ex) { state.Text = "ERROR"; state.Foreground = Brushes.Firebrick; Info.Text = ex.GetBaseException().Message; }
-            finally
-            {
-                active.Remove(i);
-                Editor.IsEnabled = active.Count == 0;
-                StopBoth.IsEnabled = active.Count > 0;
-                start.IsEnabled = sn.IsEnabled = true;
-                stop.IsEnabled = bar.IsIndeterminate = false;
-                sn.SelectAll();
-            }
+            (ModifierKeys.Control, Key.N) => NewFile,
+            (ModifierKeys.Control, Key.O) => Open,
+            (ModifierKeys.Control | ModifierKeys.Shift, Key.S) => Save,
+            (ModifierKeys.Control, Key.W) => CloseCurrent,
+            (ModifierKeys.None, Key.F5) => Run,
+            (ModifierKeys.None, Key.F7) => Check,
+            _ => null
         };
+        if (handler == null) return;
+        e.Handled = true;
+        if (!e.IsRepeat) handler(this, e);
     }
-    void StopAll(object sender, RoutedEventArgs e) { foreach (var c in active.Values.ToArray()) c.Cancel(); }
-    void ViewReports(object sender, RoutedEventArgs e)
+
+    ListBoxItem? FindFile(string path) => Files.Items.OfType<ListBoxItem>().FirstOrDefault(tab =>
+        string.Equals(((SequenceEditor)tab.Tag).PathName, path, StringComparison.OrdinalIgnoreCase));
+
+    void AddTab(SequenceEditor editor)
     {
-        try { Directory.CreateDirectory(reports); Process.Start(new ProcessStartInfo(reports) { UseShellExecute = true }); }
-        catch (Exception ex) { Info.Text = ex.Message; }
+        var title = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 245, TextTrimming = TextTrimming.CharacterEllipsis };
+        var close = new Button { Style = (Style)FindResource("Tool"), Content = "\uE711", FontSize = 10,
+            Padding = new(5), Margin = new(9,0,0,0), ToolTip = "关闭文件" };
+        var panel = new StackPanel { Orientation = Orientation.Horizontal };
+        panel.Children.Add(new TextBlock { FontFamily = new("Segoe MDL2 Assets"), Text = "\uE8A5", VerticalAlignment = VerticalAlignment.Center,
+            Margin = new(0,0,7,0), Foreground = Brushes.SteelBlue });
+        panel.Children.Add(title);
+        panel.Children.Add(close);
+        var tab = new ListBoxItem { Content = panel, Tag = editor };
+        close.Click += (_, _) => CloseTab(tab);
+        void Update()
+        {
+            title.Text = editor.Caption;
+            tab.ToolTip = editor.PathName ?? editor.Caption;
+            if (Current == editor) RefreshStatus(editor);
+        }
+        editor.Updated += Update;
+        Update();
+        Files.Items.Add(tab);
+        Files.SelectedItem = tab;
     }
+
+    void SwitchFile(object sender, SelectionChangedEventArgs e)
+    {
+        var editor = Current;
+        if (editor == null)
+        {
+            BindViews(null);
+            CountLabel.Text = Info.Text = "";
+            return;
+        }
+        BindViews(editor);
+        RefreshStatus(editor);
+        Files.ScrollIntoView(Files.SelectedItem);
+    }
+
+    void RefreshStatus(SequenceEditor editor)
+    {
+        Info.Text = editor.Status;
+        CountLabel.Text = editor.Count;
+        stepTree.Title = editor.StepTitle;
+        Title = "TestPlatform  ·  " + editor.Caption;
+    }
+
+    void NewFile(object sender, RoutedEventArgs e)
+    {
+        const string json = """
+            {
+              "schemaVersion":"1.0","name":"Untitled",
+              "sequences":[{"name":"MainSequence","setup":[],"main":[],"cleanup":[]}]
+            }
+            """;
+        AddTab(new SequenceEditor(station, null, json, ++untitled));
+    }
+
+    void OpenPath(string path)
+    {
+        path = Path.GetFullPath(path);
+        if (FindFile(path) is { } tab) { Files.SelectedItem = tab; return; }
+        AddTab(new SequenceEditor(station, path, File.ReadAllText(path)));
+    }
+
     void Open(object sender, RoutedEventArgs e)
     {
-        var d = new OpenFileDialog { Filter = "测试序列|*.json" };
-        if (d.ShowDialog() != true || !Discard()) return;
-        try { var text = File.ReadAllText(d.FileName); station.Check(text); Draft.Text = text; saved = Draft.Text; file = d.SafeFileName; Preview(); Bottom.SelectedIndex = 0; }
-        catch (Exception ex) { Info.Text = ex.Message; }
+        var dialog = new OpenFileDialog { Multiselect = true, Filter = "测试序列|*.json" };
+        if (dialog.ShowDialog(this) != true) return;
+        foreach (var path in dialog.FileNames)
+        {
+            try { OpenPath(path); }
+            catch (Exception ex) { MessageBox.Show(this, path + "\n" + ex.Message, "无法打开序列"); }
+        }
     }
-    void Save(object sender, RoutedEventArgs e)
+
+    bool SaveAs(SequenceEditor editor)
     {
         try
         {
-            station.Check(Draft.Text);
-            var d = new SaveFileDialog { Filter = "测试序列|*.seq.json", FileName = "Board.seq.json" };
-            if (d.ShowDialog() != true) return;
-            var tmp = d.FileName + "." + Guid.NewGuid() + ".tmp";
-            try { File.WriteAllText(tmp, Draft.Text); File.Move(tmp, d.FileName, true); }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
-            saved = Draft.Text; file = FileLabel.Text = d.SafeFileName; Preview(); Info.Text = "已保存 " + d.FileName;
+            station.Check(editor.Draft.Text);
+            var dialog = new SaveFileDialog { Filter = "测试序列|*.seq.json", FileName = editor.Caption.TrimEnd(' ', '*') };
+            if (dialog.ShowDialog(this) != true) return false;
+            SaveTo(editor, dialog.FileName);
+            return true;
         }
-        catch (Exception ex) { Info.Text = ex.Message; }
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "保存失败"); return false; }
     }
+
+    void SaveTo(SequenceEditor editor, string path)
+    {
+        path = Path.GetFullPath(path);
+        if (FindFile(path)?.Tag is SequenceEditor other && other != editor)
+            throw new IOException("目标文件已在其他标签打开，请换一个文件名。");
+        string json = editor.Draft.Text;
+        station.Check(json);
+        var tmp = path + "." + Guid.NewGuid() + ".tmp";
+        try { File.WriteAllText(tmp, json); File.Move(tmp, path, true); }
+        finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        editor.MarkSaved(path);
+    }
+
+    bool ConfirmClose(SequenceEditor editor)
+    {
+        if (!editor.Dirty) return true;
+        return MessageBox.Show(this, $"保存对 {editor.PathName ?? editor.Caption} 的修改？", "关闭文件",
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) switch
+        {
+            MessageBoxResult.Yes => SaveAs(editor),
+            MessageBoxResult.No => true,
+            _ => false
+        };
+    }
+
+    void CloseTab(ListBoxItem tab)
+    {
+        if (!ConfirmClose((SequenceEditor)tab.Tag)) return;
+        int index = Files.Items.IndexOf(tab);
+        if (tab.IsSelected && Files.Items.Count > 1) Files.SelectedIndex = index == 0 ? 1 : index - 1;
+        Files.Items.Remove(tab);
+        if (Files.Items.Count == 0) Title = "TestPlatform  ·  序列编辑器";
+    }
+
+    void CloseCurrent(object sender, RoutedEventArgs e) { if (Files.SelectedItem is ListBoxItem tab) CloseTab(tab); }
+    void Save(object sender, RoutedEventArgs e) { if (Current != null) SaveAs(Current); }
+    void CloseWindow(object sender, RoutedEventArgs e) => Close();
+    void AddSequence(object sender, RoutedEventArgs e) => Current?.AddSequence();
+    void MoveUp(object sender, RoutedEventArgs e) => Current?.ChangeOrder(-1);
+    void MoveDown(object sender, RoutedEventArgs e) => Current?.ChangeOrder(1);
+    void RemoveStep(object sender, RoutedEventArgs e) => Current?.ChangeOrder(0);
+    void ShowSource(object sender, RoutedEventArgs e) => ShowProperties(2);
+    void Analyze(object sender, RoutedEventArgs e) => ShowProperties(1);
+
+    void Check(object sender, RoutedEventArgs e)
+    {
+        Current?.Check();
+        if (Current?.Bottom.SelectedIndex == 1) ShowProperties(1);
+    }
+
+    void Help(object sender, RoutedEventArgs e) => MessageBox.Show(this,
+        "双击步骤类型，插入到所选段或步骤后。编辑 JSON 后按 F7 检查。\n拖动窗格标题停靠或悬浮。在视图菜单锁定、隐藏或恢复窗格。\n选择工位数后按 F5，从当前文件的 MainSequence 开始运行。", "序列编辑器");
 }
