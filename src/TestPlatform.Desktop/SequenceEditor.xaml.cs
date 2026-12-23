@@ -277,24 +277,98 @@ public partial class SequenceEditor : Grid
 
     void BuildPalette()
     {
-        void Group(string title, params (string, StepType)[] entries)
+        TreeViewItem Folder(string name, bool expanded = true)
         {
-            var group = new TreeViewItem { Header = title, IsExpanded = true, Padding = new(3) };
-            Palette.Items.Add(group);
-            foreach (var (name, kind) in entries)
+            var folder = new TreeViewItem
             {
-                var line = new StackPanel { Orientation = Orientation.Horizontal };
-                line.Children.Add(StepIcon(kind));
-                line.Children.Add(new TextBlock { Text = name });
-                var item = new TreeViewItem { Header = line, Padding = new(0,5,0,5) };
-                item.MouseDoubleClick += (_, e) => { e.Handled = true; Insert(kind, name); };
-                group.Items.Add(item);
-            }
+                Header = PaletteLabel(name, new System.Windows.Shapes.Path
+                {
+                    Data = Geometry.Parse("M0,1 H6 L8,3 H15 V12 H0 Z"),
+                    Fill = Brushes.Goldenrod, Margin = new(0,0,6,0), VerticalAlignment = VerticalAlignment.Center
+                }, true),
+                IsExpanded = expanded, Padding = new(0,4,0,4)
+            };
+            Palette.Items.Add(folder);
+            return folder;
         }
-        Group("测试", ("通过 / 失败", StepType.PassFail), ("数值限值", StepType.NumericLimit),
-            ("多通道限值", StepType.MultipleNumeric), ("字符串测试", StepType.StringValue));
-        Group("操作", ("动作", StepType.Action), ("调用序列", StepType.SequenceCall), ("表达式", StepType.Statement));
+
+        void Step(ItemCollection items, string name, StepType? kind = null, string glyph = "\uE8A5", Brush? color = null,
+            string? reason = null)
+        {
+            var label = kind.HasValue ? PaletteLabel(name, StepIcon(kind.Value)) :
+                PaletteLabel(name, glyph, color ?? Brushes.SlateGray);
+            var item = new TreeViewItem
+            {
+                Header = label, Padding = new(0,3,0,3), IsEnabled = kind.HasValue,
+                ToolTip = kind.HasValue ? $"双击插入 {name}" : reason ?? $"{name} 尚未接入桌面执行器"
+            };
+            if (kind is StepType type)
+                item.MouseDoubleClick += (_, e) => { e.Handled = true; Insert(type, name); };
+            else
+                ToolTipService.SetShowOnDisabled(item, true);
+            items.Add(item);
+        }
+
+        var tests = Folder("Tests").Items;
+        Step(tests, "Pass/Fail Test", StepType.PassFail);
+        Step(tests, "Numeric Limit Test", StepType.NumericLimit);
+        Step(tests, "Multiple Numeric Limit Test", StepType.MultipleNumeric);
+        Step(tests, "String Value Test", StepType.StringValue);
+
+        Step(Palette.Items, "Action", StepType.Action);
+        Step(Palette.Items, "FTP Files", glyph: "\uE774", color: Brushes.SeaGreen);
+        Step(Palette.Items, "Additional Results", glyph: "\uE8FD", color: Brushes.SeaGreen);
+        Step(Palette.Items, "Sequence Call", StepType.SequenceCall);
+        Step(Palette.Items, "Statement", StepType.Statement);
+        Step(Palette.Items, "Property Loader", glyph: "\uE896", color: Brushes.SeaGreen);
+        Step(Palette.Items, "Label", glyph: "\uE8EC", color: Brushes.SlateBlue);
+        Step(Palette.Items, "Message Popup", glyph: "\uE8BD", color: Brushes.SeaGreen);
+        Step(Palette.Items, "Call Executable", glyph: "\uE756", color: Brushes.SeaGreen);
+
+        var flow = Folder("Flow Control").Items;
+        void Flow(string name, string glyph) => Step(flow, name, glyph: glyph, color: Brushes.SaddleBrown);
+        Flow("If", "\uE8AB");
+        Flow("Else", "\uE7A7");
+        Flow("Else If", "\uE8AB");
+        Flow("For", "\uE895");
+        Flow("For Each", "\uE8FD");
+        Flow("While", "\uE72C");
+        Flow("Do While", "\uE72B");
+        Flow("Sweep Loop", "\uE8B1");
+        Flow("Break", "\uE7A7");
+        Flow("Continue", "\uE72A");
+        Flow("Select", "\uE8BC");
+        Flow("Case", "\uE76C");
+        Flow("Goto", "\uE72A");
+        Flow("End", "\uE71A");
+
+        var sync = Folder("Synchronization").Items;
+        Step(sync, "Lock", glyph: "\uE72E", color: Brushes.SeaGreen);
+        Step(sync, "Rendezvous", glyph: "\uE716", color: Brushes.SeaGreen, reason: "汇合点需要 Batch 模式，桌面运行暂不支持");
+        Step(sync, "Queue", glyph: "\uE8FD", color: Brushes.SeaGreen);
+        Step(sync, "Notification", glyph: "\uEA8F", color: Brushes.SeaGreen);
+        Step(sync, "Wait", glyph: "\uE916", color: Brushes.SeaGreen);
+        Step(sync, "Batch Synchronization", glyph: "\uE895", color: Brushes.SeaGreen);
+
+        var custom = Folder("User Defined Steps", expanded: false);
+        custom.Items.Add(new TreeViewItem { Header = "暂无自定义步骤", IsEnabled = false, Padding = new(3) });
     }
+
+    static StackPanel PaletteLabel(string name, string glyph, Brush color) =>
+        PaletteLabel(name, new TextBlock
+        {
+            FontFamily = new("Segoe MDL2 Assets"), Text = glyph, Width = 21,
+            Foreground = color, VerticalAlignment = VerticalAlignment.Center
+        });
+
+    static StackPanel PaletteLabel(string name, FrameworkElement icon, bool folder = false)
+    {
+        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        line.Children.Add(icon);
+        line.Children.Add(new TextBlock { Text = name, FontWeight = folder ? FontWeights.SemiBold : FontWeights.Normal });
+        return line;
+    }
+
 
     void Insert(StepType type, string name)
     {

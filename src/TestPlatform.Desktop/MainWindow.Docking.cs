@@ -51,9 +51,9 @@ public partial class MainWindow
     void ArrangePanes()
     {
         var upper = new LayoutPanel { DockHeight = new(70, GridUnitType.Star), Orientation = Orientation.Horizontal };
-        upper.Children.Add(new LayoutAnchorablePane(types) { DockMinWidth = 160, DockWidth = new(14, GridUnitType.Star) });
+        upper.Children.Add(new LayoutAnchorablePane(types) { DockMinWidth = 205, DockWidth = new(20, GridUnitType.Star) });
         upper.Children.Add(new LayoutAnchorablePane(sequences) { DockMinWidth = 146, DockWidth = new(14, GridUnitType.Star) });
-        upper.Children.Add(new LayoutAnchorablePane(stepTree) { DockWidth = new(53, GridUnitType.Star) });
+        upper.Children.Add(new LayoutAnchorablePane(stepTree) { DockWidth = new(47, GridUnitType.Star) });
         upper.Children.Add(new LayoutAnchorablePane(variables) { DockMinWidth = 180, DockWidth = new(19, GridUnitType.Star) });
         var root = new LayoutPanel { Orientation = Orientation.Vertical };
         root.Children.Add(upper);
