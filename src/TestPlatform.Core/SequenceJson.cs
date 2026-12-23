@@ -21,6 +21,7 @@ public static class SequenceJson
             if (string.IsNullOrWhiteSpace(sequence.Name) || !names.TryAdd(sequence.Name, sequence))
                 throw new InvalidDataException("序列名称为空或重复 " + sequence.Name);
         if (!names.TryGetValue(file.EntryName, out var entry)) throw new InvalidDataException("缺少入口序列 " + file.EntryName);
+        SequenceCallbacks.Bind(file);
         if (!entry.Main.Any(s=>s.Enabled)) throw new InvalidDataException("入口序列 Main 需要至少一个启用步骤");
         HashSet<string> visiting=[], visited=[];
         void CheckCalls(string name)

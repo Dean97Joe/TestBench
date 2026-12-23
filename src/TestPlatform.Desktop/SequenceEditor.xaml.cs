@@ -402,15 +402,38 @@ public partial class SequenceEditor : Grid
         RefreshSteps(delta == 0 ? null : step, row.Section);
     }
 
+    static JsonObject EmptySequence(string name) =>
+        new(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["name"] = name };
+
     internal void AddSequence()
     {
         if (document == null) { Notify("请先检查源码"); return; }
-        var list = document["sequences"]!.AsArray();
         int i = 1;
-        while (list.Any(n => n!["name"]?.ToString() == $"Sequence{i}")) i++;
-        list.Add(new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["name"] = $"Sequence{i}" });
-        WriteDraft();
-        LoadDocument(document, list.Count - 1);
+        while (AllSequences.Any(s => string.Equals(NameOf(s), $"Sequence{i}", StringComparison.OrdinalIgnoreCase))) i++;
+        var input = new TextBox { Text = $"Sequence{i}", Padding = new(6), Margin = new(0,0,0,6) };
+        input.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+        Dialog("新建序列 · 同名回调将自动绑定", input, () => CreateSequence(input.Text.Trim()));
+    }
+
+    string? CreateSequence(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl)) return "请输入有效的序列名称";
+        var list = document!["sequences"]!.AsArray();
+        var id = SequenceCallbacks.Match(name);
+        var existing = AllSequences.FirstOrDefault(s => id == CallbackId.MainSequence ? NameOf(s) == Entry :
+            string.Equals(NameOf(s), name, StringComparison.OrdinalIgnoreCase));
+        if (existing != null)
+        {
+            if (id == null) return "已存在同名序列";
+            Sequences.SelectedIndex = list.IndexOf(existing);
+            Sequences.ScrollIntoView(Sequences.SelectedItem);
+            Notify($"已定位到现有回调 {NameOf(existing)}");
+            return null;
+        }
+        list.Add(EmptySequence(id?.ToString() ?? name));
+        CommitList(list.Count - 1);
+        if (id.HasValue) Notify($"已绑定 {id.Value.Category()} · {id}");
+        return null;
     }
 
     internal void Check()

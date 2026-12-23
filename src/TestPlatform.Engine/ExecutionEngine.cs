@@ -31,7 +31,10 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
         Watch["RunState.SocketIndex"] = (double)ctx.SocketIndex;
         Watch["RunState.UutSerialNumber"] = ctx.UutSerialNumber;
         var entry = startAt ?? file.EntryName;
-        var status = await Run(file.Sequences.Single(q => q.Name == entry), Watch, 0, ct, false);
+        CallbackDispatcher callbacks = null!;
+        callbacks = new CallbackDispatcher(file, entry, (seq, vars, token, cleaning) =>
+            Run(seq, vars, 0, token, cleaning));
+        var status = await callbacks.RunAsync(file.Sequences.Single(q => q.Name == entry), Watch, ct);
         await Emit(entry, "Summary", new() { Id = "", Name = file.Name }, 0, status, null, "", clock.Elapsed.TotalMilliseconds);
         return status;
 
@@ -64,6 +67,14 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                     StepStatus status;
                     for (int attempt = 1; ; attempt++)
                     {
+                        bool observe = callbacks.ObserveSteps && s.Enabled && !cancel.IsCancellationRequested;
+                        if (observe)
+                        {
+                            var before = await callbacks.Invoke(CallbackId.SequenceFilePreStep, v, cancel,
+                                cleanup || cleaning, StepStatus.Running, seq.Name, section, s, attempt);
+                            overall = CallbackDispatcher.Merge(overall, before);
+                            if (before != StepStatus.Passed && !cleanup) return;
+                        }
                         var timer = Stopwatch.StartNew();
                         StepOutput? output = null;
                         string message = "";
@@ -117,6 +128,16 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                         }
                         catch (Exception ex) { status = StepStatus.Error; message = ex.Message; }
                         await Emit(seq.Name, section, s, attempt, status, output?.NumericValue, message, timer.Elapsed.TotalMilliseconds);
+                        if (observe && !cancel.IsCancellationRequested)
+                        {
+                            var after = await callbacks.AfterStep(v, cancel, cleanup || cleaning, status, seq.Name, section, s, attempt);
+                            overall = CallbackDispatcher.Merge(overall, after);
+                            if (after != StepStatus.Passed && !cleanup)
+                            {
+                                overall = CallbackDispatcher.Merge(overall, status);
+                                return;
+                            }
+                        }
                         if (status != StepStatus.Failed || attempt > s.RetryCount || s.Type is not (StepType.NumericLimit or StepType.PassFail)) break;
                     }
                     if (status is StepStatus.Skipped or StepStatus.Passed) continue;

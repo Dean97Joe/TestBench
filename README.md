@@ -20,8 +20,19 @@
 - 序列列表获得焦点后支持 Ctrl+X、Ctrl+C、Ctrl+V、Delete 和 F2。入口不能剪切、复制或删除。被调用的子序列不能剪切或删除。重命名同步更新同文件的调用目标。
 - 剪贴板仅在当前程序内共享。跨文件粘贴会复制被调用的序列并自动处理重名，不复制 FileGlobals 或插件。粘贴后请按 F7 检查，并复核目标文件的全局变量值。
 - Advanced 支持排序和创建副本。Sequence Properties 可查看子序列统计和调用方并修改名称。Display Hierarchy Using 可切换调用方和被调用方，双击层级中的序列定位。View 和 Columns 调整紧凑显示、表头、入口标记及步骤数。
-- Sequence File Callbacks 在入口序列的 Setup 或 Cleanup 末尾添加显式 Sequence Call，可在步骤树中编辑和删除。它仅随入口运行，不在打开或关闭文件时执行。
+- Sequence File Callbacks 列出 10 个 Engine Callback 和 20 个 Model Callback。勾选创建序列，取消勾选会移除对应序列，含步骤或变量时需确认。入口和被引用序列不可移除。新建时输入已有回调名会定位原序列。
+- 运行时按回调名称匹配，忽略大小写。无需添加 Sequence Call。旧文件中的同名序列也会自动执行，已有的显式调用仍会额外执行一次，运行前请复核。入口改名后仍占用 MainSequence 角色。
 - 入口改名时写入可选字段 `entrySequence`，改回 MainSequence 时移除。旧文件无需迁移。旧版程序会拒绝含该字段的文件。此类文件请使用本次构建的桌面程序或 `dotnet run --project src/TestPlatform.Cli -c Release -- 文件路径 SN 1 check`。
+
+## 回调执行范围
+
+每次工位运行独立调度。默认入口执行一次 UUT 循环，按顺序触发已定义的同名序列。以下是本平台对截图中回调的映射。
+
+- 准备阶段依次为 SequenceFileLoad、ModelOptions、ModelPluginConfiguration、ModelPluginOptions、ReportOptions、DatabaseOptions、ProcessSetup、PreUUTLoop、PreUUT、GetReportFilePath、ModifyReportHeader、PreMainSequence。
+- 入口完成后依次为 PostMainSequence、SequenceFilePostResults、ModifyReportFooter、TestReport、LogToDatabase、PostUUT、PostUUTLoop、ProcessCleanup、SequenceFileUnload。准备失败时跳过入口和 PostMainSequence。独立运行子序列时使用 SequenceFilePreInteractive 和 SequenceFilePostInteractive，保留快照加载、结果和卸载事件。
+- 启用步骤的每次尝试触发 SequenceFilePreStep、SequenceFilePostStep，按结果触发 SequenceFilePostStepFailure 或 SequenceFilePostStepRuntimeError，再触发 SequenceFilePostResultListEntry。模型运行还会调用 ModifyReportEntry。回调内的步骤及其子调用不再触发步骤回调。
+- 回调拥有独立 Locals，共享本次运行的 FileGlobals。可读 Parameters.SequenceName、Section、StepId、StepName、Attempt、Status。失败和错误进入最终判定。打开文件、保存和检查不触发回调。
+- 这些名称用于运行用户定义的步骤。报告、数据库及插件相关回调不自动修改报告模板、路径或部署数据库。当前不加载 NI 的 .seq 模型。
 
 ## 命令行
 

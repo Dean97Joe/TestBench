@@ -20,7 +20,22 @@
   <TextBlock x:Name="SequenceHeader" DockPanel.Dock="Top" Style="{StaticResource TableHeader}" Text="序列名称"/>
   <ListBox x:Name="Sequences" BorderThickness="0" SelectionChanged="SelectSequence">
    <ListBox.ItemContainerStyle>
-    <Style TargetType="ListBoxItem"><Setter Property="Padding" Value="8,6"/></Style>
+    <Style TargetType="ListBoxItem">
+     <Setter Property="Template"><Setter.Value>
+      <ControlTemplate TargetType="ListBoxItem">
+       <Border x:Name="Row" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+               BorderBrush="White" BorderThickness="0,0,0,1">
+        <ContentPresenter/>
+       </Border>
+       <ControlTemplate.Triggers>
+        <Trigger Property="IsSelected" Value="True">
+         <Setter TargetName="Row" Property="Background" Value="#17477E"/>
+         <Setter Property="Foreground" Value="White"/>
+        </Trigger>
+       </ControlTemplate.Triggers>
+      </ControlTemplate>
+     </Setter.Value></Setter>
+    </Style>
    </ListBox.ItemContainerStyle>
   </ListBox>
  </DockPanel>

@@ -52,6 +52,98 @@ public sealed class EngineTests : IModuleRegistry, IStepModule, IResultSink
         Assert.Equal("Cleanup",events[^2].Section);
     }
     ExecutionEngine Engine() => new(this, new(), this);
+    SequenceDefinition AddCallback(CallbackId id, string? expression = null)
+    {
+        var seq = new SequenceDefinition { Name = id.ToString(), Main =
+            [new() { Name = id.ToString(), Type = StepType.Statement, PostExpression = expression }] };
+        file.Sequences.Add(seq);
+        return seq;
+    }
+
+    [Fact]
+    public async Task CallbackOrderAndIsolation()
+    {
+        Assert.Equal(30, SequenceCallbacks.All.Count);
+        Assert.Equal(10, SequenceCallbacks.All.Count(id => id.Category() == "Engine Callback"));
+        foreach (var id in SequenceCallbacks.All.Where(id => id != CallbackId.MainSequence)) AddCallback(id);
+        var json = System.Text.Json.JsonSerializer.Serialize(file, SequenceJson.Options);
+        var reopened = SequenceJson.Parse(json);
+        var engine = Engine();
+        engine.Check(reopened);
+        Assert.Empty(events);
+        Assert.Equal(StepStatus.Passed, await engine.RunAsync(reopened, ctx, default));
+        Assert.Equal("SequenceFileLoad", events.First().Sequence);
+        Assert.Equal("SequenceFileUnload", events[^2].Sequence);
+        Assert.Equal("Summary", events.Last().Section);
+        Assert.Equal(4, events.Count(e => e.Sequence == "SequenceFilePreStep"));
+        Assert.Equal(4, events.Count(e => e.Sequence == "SequenceFilePostStep"));
+        Assert.Equal(4, events.Count(e => e.Sequence == "SequenceFilePostResultListEntry"));
+        Assert.Equal(4, events.Count(e => e.Sequence == "ModifyReportEntry"));
+        Assert.DoesNotContain(events, e => e.Sequence.EndsWith("Interactive"));
+        Assert.DoesNotContain(events, e => e.Sequence.EndsWith("Failure") || e.Sequence.EndsWith("RuntimeError"));
+        var model = events.Select(e => e.Sequence).Distinct().Where(n => SequenceCallbacks.Match(n)?.Category() == "Model Callback");
+        Assert.Equal(20, model.Count());
+    }
+
+    [Fact]
+    public async Task NamedCallbackSharesGlobalsOnly()
+    {
+        file.FileGlobals["Count"] = 0d;
+        var before = AddCallback(CallbackId.PreMainSequence, "FileGlobals.Count += 1");
+        before.Name = "preMainSequence";
+        before.Locals["Power"] = 123d;
+        AddCallback(CallbackId.SequenceFilePostStep, "FileGlobals.Count += Parameters.Attempt");
+        AddCallback(CallbackId.PostMainSequence, "FileGlobals.Count += 5");
+        var engine = Engine();
+        Assert.Equal(StepStatus.Passed, await engine.RunAsync(file, ctx, default));
+        Assert.Equal(10d, engine.Watch["FileGlobals.Count"]);
+        Assert.Equal(7.5d, engine.Watch["Locals.Power"]);
+        Assert.Equal(0d, file.FileGlobals["Count"]);
+        AddCallback(CallbackId.PreMainSequence);
+        Assert.Throws<InvalidDataException>(() => SequenceJson.Parse(System.Text.Json.JsonSerializer.Serialize(file, SequenceJson.Options)));
+    }
+
+    [Fact]
+    public async Task CallbackFailureAndErrorPaths()
+    {
+        AddCallback(CallbackId.SequenceFilePostStepFailure);
+        AddCallback(CallbackId.SequenceFilePostStepRuntimeError);
+        AddCallback(CallbackId.ProcessCleanup);
+        read = _ => Task.FromResult(6d);
+        Assert.Equal(StepStatus.Failed, await Engine().RunAsync(file, ctx, default));
+        Assert.Equal(3, events.Count(e => e.Sequence == "SequenceFilePostStepFailure"));
+        Assert.DoesNotContain(events, e => e.Sequence == "SequenceFilePostStepRuntimeError");
+        events.Clear();
+        read = _ => throw new IOException();
+        Assert.Equal(StepStatus.Error, await Engine().RunAsync(file, ctx, default));
+        Assert.Single(events, e => e.Sequence == "SequenceFilePostStepRuntimeError");
+        Assert.Equal("ProcessCleanup", events[^2].Sequence);
+    }
+
+    [Fact]
+    public async Task CallbackCannotBlockCleanup()
+    {
+        AddCallback(CallbackId.SequenceFilePreStep).Main[0].StatusExpression = "false";
+        AddCallback(CallbackId.ProcessCleanup);
+        AddCallback(CallbackId.SequenceFileUnload);
+        Assert.Equal(StepStatus.Failed, await Engine().RunAsync(file, ctx, default));
+        Assert.DoesNotContain(events, e => e.Id == "s1");
+        Assert.Contains(events, e => e.Id == "c1");
+        Assert.Equal("ProcessCleanup", events[^3].Sequence);
+        Assert.Equal("SequenceFileUnload", events[^2].Sequence);
+    }
+
+    [Fact]
+    public async Task InteractiveCallbacksOnlyOnStandaloneRun()
+    {
+        AddCallback(CallbackId.PreUUT);
+        AddCallback(CallbackId.SequenceFilePreInteractive);
+        AddCallback(CallbackId.SequenceFilePostInteractive);
+        file.Sequences.Add(new() { Name = "Diagnostic", Main = [new() { Name = "test", Type = StepType.Statement }] });
+        Assert.Equal(StepStatus.Passed, await Engine().RunAsync(file, ctx, default, "Diagnostic"));
+        Assert.Equal(new[] { "SequenceFilePreInteractive", "Diagnostic", "SequenceFilePostInteractive", "Diagnostic" },
+            events.Select(e => e.Sequence));
+    }
     [Fact]
     public async Task RenamedEntryAndRunSelection()
     {
@@ -190,4 +282,3 @@ public sealed class EngineTests : IModuleRegistry, IStepModule, IResultSink
         Directory.Delete(dir);
     }
 }
-

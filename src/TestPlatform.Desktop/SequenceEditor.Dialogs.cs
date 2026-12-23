@@ -102,39 +102,49 @@ public partial class SequenceEditor
         Dialog((reverse ? "调用方层级" : selected == null ? "文件调用层级" : "序列调用层级") + " · 双击定位", tree);
     }
 
-    void CallbacksDialog()
+    CallbackChoice[] CallbackRows()
     {
-        var panel = new StackPanel();
-        var stage = new ComboBox { ItemsSource = new[] { "Setup", "Cleanup" }, SelectedIndex = 0, Margin = new(0,8,0,8), Padding = new(5) };
-        var targets = AllSequences.Select(NameOf).Where(n => n != Entry).ToArray();
-        var target = new ComboBox { ItemsSource = targets, SelectedIndex = 0, Padding = new(5), Margin = new(0,8,0,8) };
-        panel.Children.Add(new TextBlock { Text = $"在入口 {Entry} 的指定阶段末尾添加 Sequence Call。可在步骤树中编辑或删除。打开文件不会执行步骤。", TextWrapping = TextWrapping.Wrap });
-        panel.Children.Add(stage);
-        panel.Children.Add(new TextBlock { Text = targets.Length == 0 ? "请先新建子序列。" : "调用的子序列" });
-        panel.Children.Add(target);
-        if (targets.Length == 0) { Dialog("序列文件回调", panel); return; }
-        Dialog("序列文件回调", panel, () => AddCallback((string)stage.SelectedItem, (string)target.SelectedItem), "添加调用");
+        var rows = new List<CallbackChoice>();
+        foreach (var id in SequenceCallbacks.All)
+        {
+            var seq = AllSequences.FirstOrDefault(s => SequenceCallbacks.Match(NameOf(s)) == id);
+            bool entry = id == CallbackId.MainSequence;
+            string? reason = entry ? $"文件入口 · {Entry}" :
+                seq != null && Referenced(NameOf(seq)) ? "请先移除调用此序列的步骤" : null;
+            rows.Add(new CallbackChoice(id, entry || seq != null, reason));
+        }
+        return rows.ToArray();
     }
 
-    string? AddCallback(string section, string name)
+    void CallbacksDialog()
     {
-        var root = document!.DeepClone().AsObject();
-        var list = root["sequences"]!.AsArray();
-        var entry = list.OfType<JsonObject>().Single(s => NameOf(s) == Entry);
-        var steps = (entry[section] ??= new JsonArray()).AsArray();
-        if (steps.OfType<JsonObject>().Any(s => s["target"]?.ToString() == name && s["type"]?.ToString() == "SequenceCall"))
-            return "此阶段已有该调用";
-        var call = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true })
+        var rows = CallbackRows();
+        var picker = new CallbackPicker(Caption, rows) { Owner = DialogOwner };
+        if (picker.ShowDialog() != true) return;
+        ApplyCallbacks(rows, names => MessageBox.Show(DialogOwner,
+            $"以下回调含有步骤或变量，移除后将丢失这些内容。确定移除？\n{string.Join("、", names)}",
+            "移除回调", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes);
+    }
+
+    void ApplyCallbacks(CallbackChoice[] rows, Func<string[], bool> confirm)
+    {
+        var list = document!["sequences"]!.AsArray();
+        var previous = Sequence;
+        var remove = new List<JsonObject>();
+        var add = new List<JsonObject>();
+        foreach (var row in rows.Where(r => r.Editable))
         {
-            ["name"] = $"{section} · {name}", ["id"] = Guid.NewGuid().ToString("N"),
-            ["type"] = "SequenceCall", ["target"] = name
-        };
-        steps.Add(call);
-        try { station.Check(root.ToJsonString()); }
-        catch (Exception ex) { return ex.Message; }
-        document = root;
-        CommitList(list.IndexOf(entry));
-        RefreshSteps(call, section);
-        return null;
+            var seq = AllSequences.FirstOrDefault(s => SequenceCallbacks.Match(NameOf(s)) == row.Id);
+            if (row.Selected && seq == null) add.Add(EmptySequence(row.Name));
+            if (!row.Selected && seq != null) remove.Add(seq);
+        }
+        if (remove.Count == 0 && add.Count == 0) return;
+        var populated = remove.Where(s => StepsIn(s).Any() || s["locals"] is JsonObject { Count: > 0 }).Select(NameOf).ToArray();
+        if (populated.Length != 0 && !confirm(populated)) return;
+        foreach (var seq in remove) list.Remove(seq);
+        foreach (var seq in add) list.Add(seq);
+        var focus = add.FirstOrDefault() ?? previous;
+        CommitList(Math.Max(0, list.IndexOf(focus)));
+        Notify($"回调已更新，新增 {add.Count} 个，移除 {remove.Count} 个");
     }
 }

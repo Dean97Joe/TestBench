@@ -15,6 +15,8 @@ internal sealed class SequenceClipboard
 
 public partial class SequenceEditor
 {
+    static readonly Brush CallbackBackground = new SolidColorBrush(Color.FromRgb(186, 231, 197));
+    static readonly Brush UserBackground = new SolidColorBrush(Color.FromRgb(215, 235, 255));
     readonly Guid tabId = Guid.NewGuid();
     bool compact, showCounts, showEntry = true;
     string Entry => document?["entrySequence"]?.ToString() ?? SequenceFile.DefaultEntry;
@@ -135,13 +137,14 @@ public partial class SequenceEditor
             var seq = (JsonObject)row.Tag;
             var name = NameOf(seq);
             row.Padding = new(7, compact ? 2 : 6, 7, compact ? 2 : 6);
-            row.ToolTip = name == Entry ? name + "（文件入口）" : name;
+            var callback = name == Entry ? CallbackId.MainSequence : SequenceCallbacks.Match(name);
+            row.Background = callback.HasValue ? CallbackBackground : UserBackground;
+            row.ToolTip = callback.HasValue ? $"{name} · {callback.Value.Category()}" : name;
             var content = new DockPanel();
-            if (showEntry) content.Children.Add(new TextBlock { Width = 20, Text = name == Entry ? "▶" : "▤",
-                Foreground = name == Entry ? Brushes.SeaGreen : Brushes.SteelBlue });
+            if (showEntry) content.Children.Add(new TextBlock { Width = 20, Text = name == Entry ? "▶" : "▤" });
             if (showCounts)
             {
-                var count = new TextBlock { Text = StepsIn(seq).Count().ToString(), Margin = new(10,0,0,0), Foreground = Brushes.SlateGray };
+                var count = new TextBlock { Text = StepsIn(seq).Count().ToString(), Margin = new(10,0,0,0) };
                 DockPanel.SetDock(count, Dock.Right);
                 content.Children.Add(count);
             }
@@ -182,6 +185,10 @@ public partial class SequenceEditor
         var seq = Sequence!;
         var old = NameOf(seq);
         if (name == old) return null;
+        if (old == Entry && SequenceCallbacks.Match(name) is { } id && id != CallbackId.MainSequence)
+            return "文件入口不能占用其他回调名称";
+        if (old != Entry && SequenceCallbacks.Match(name) == CallbackId.MainSequence)
+            return "MainSequence 由文件入口实现";
         if (AllSequences.Any(s => s != seq && string.Equals(NameOf(s), name, StringComparison.OrdinalIgnoreCase)))
             return "已存在同名序列";
         if (old == Entry)
@@ -217,6 +224,7 @@ public partial class SequenceEditor
     {
         var list = document!["sequences"]!.AsArray();
         var names = AllSequences.Select(NameOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        names.Add(SequenceFile.DefaultEntry);
         var copies = clipboard.Copies.Where((s,i) => i == 0 || clipboard.Source != tabId || !names.Contains(NameOf(s)))
             .Select(s => s.DeepClone().AsObject()).ToList();
         var replacements = new Dictionary<string,string>();
