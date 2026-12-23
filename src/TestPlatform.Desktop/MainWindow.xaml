@@ -85,6 +85,9 @@
        <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" Foreground="#1475BC" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="检查"/></StackPanel>
       </Button>
       <Border Style="{StaticResource Rule}"/>
+      <ComboBox x:Name="ProcessModel" SelectedIndex="1" VerticalAlignment="Center" Padding="7,4" Margin="0,0,6,0" ToolTip="过程模型 (Sequential / Parallel / Batch)" SelectionChanged="ProcessModelChanged">
+       <ComboBoxItem>Sequential</ComboBoxItem><ComboBoxItem>Parallel</ComboBoxItem><ComboBoxItem>Batch</ComboBoxItem>
+      </ComboBox>
       <ComboBox x:Name="StationCount" SelectedIndex="0" VerticalAlignment="Center" Padding="7,4" ToolTip="并行工位数量">
        <ComboBoxItem>1 个工位</ComboBoxItem><ComboBoxItem>2 个工位</ComboBoxItem>
        <ComboBoxItem>3 个工位</ComboBoxItem><ComboBoxItem>4 个工位</ComboBoxItem>
@@ -128,9 +131,32 @@
      <Button DockPanel.Dock="Right" Margin="6" Style="{StaticResource TextTool}" Content="报告目录" Click="ViewReports"/>
      <Button DockPanel.Dock="Right" Margin="6" Style="{StaticResource TextTool}" x:Name="StopBoth" Content="全部停止" Foreground="Firebrick" Click="StopAll"/>
      <TextBlock x:Name="Yield" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="15,0"/>
+     <StackPanel x:Name="DebugBar" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0" Visibility="Collapsed">
+      <Button x:Name="BtnPause" Style="{StaticResource TextTool}" Content="暂停" Click="DebugPause"/>
+      <Button x:Name="BtnContinue" Style="{StaticResource TextTool}" Content="继续 (F5)" Click="DebugContinue" IsEnabled="False"/>
+      <Button x:Name="BtnStepOver" Style="{StaticResource TextTool}" Content="步过 (F10)" Click="DebugStepOver" IsEnabled="False"/>
+      <Button x:Name="BtnStepInto" Style="{StaticResource TextTool}" Content="步入 (F11)" Click="DebugStepInto" IsEnabled="False"/>
+      <Button x:Name="BtnStepOut" Style="{StaticResource TextTool}" Content="步出" Click="DebugStepOut" IsEnabled="False"/>
+      <TextBlock x:Name="DebugLocation" VerticalAlignment="Center" Margin="8,0" Foreground="#B35A18" FontWeight="SemiBold" MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
      <TextBlock x:Name="RunTitle" FontSize="16" FontWeight="SemiBold" Margin="14,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
-    <UniformGrid x:Name="Stations" Margin="3"/>
+    <DockPanel>
+     <Border x:Name="WatchPane" DockPanel.Dock="Right" Width="280" Background="White" BorderBrush="#D6DFE8" BorderThickness="1,0,0,0" Visibility="Collapsed">
+      <DockPanel>
+       <TextBlock DockPanel.Dock="Top" Text="实时变量监视 (Watch)" Padding="10,7" Background="#F3F6FA" Foreground="#35536D" FontWeight="SemiBold"/>
+       <ListView x:Name="WatchList" BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12">
+        <ListView.View>
+         <GridView>
+          <GridViewColumn Header="变量" Width="145" DisplayMemberBinding="{Binding Key}"/>
+          <GridViewColumn Header="当前值" Width="120" DisplayMemberBinding="{Binding Value}"/>
+         </GridView>
+        </ListView.View>
+       </ListView>
+      </DockPanel>
+     </Border>
+     <UniformGrid x:Name="Stations" Margin="3"/>
+    </DockPanel>
    </DockPanel>
   </Grid>
  </DockPanel>

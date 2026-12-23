@@ -12,6 +12,33 @@ public partial class MainWindow
     readonly Dictionary<int, CancellationTokenSource> active = [];
     readonly string reports = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TestPlatform", "reports");
     int total, passed;
+    DebugController? activeDebug;
+    record WatchEntry(string Key, string Value);
+
+    void ProcessModelChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (StationCount == null || ProcessModel == null) return;
+        if (ProcessModel.SelectedIndex == 0) // Sequential
+        {
+            StationCount.SelectedIndex = 0;
+            StationCount.IsEnabled = false;
+        }
+        else if (ProcessModel.SelectedIndex == 2) // Batch
+        {
+            StationCount.IsEnabled = true;
+            if (StationCount.SelectedIndex == 0) StationCount.SelectedIndex = 1;
+        }
+        else // Parallel
+        {
+            StationCount.IsEnabled = true;
+        }
+    }
+
+    void DebugPause(object sender, RoutedEventArgs e) => activeDebug?.Pause();
+    void DebugContinue(object sender, RoutedEventArgs e) => activeDebug?.Continue();
+    void DebugStepOver(object sender, RoutedEventArgs e) => activeDebug?.StepOver();
+    void DebugStepInto(object sender, RoutedEventArgs e) => activeDebug?.StepInto();
+    void DebugStepOut(object sender, RoutedEventArgs e) => activeDebug?.StepOut();
 
     string[]? PromptSerials(int count, string entry)
     {
@@ -59,9 +86,10 @@ public partial class MainWindow
     {
         if (Current is not { } editor || !Shell.IsVisible) return;
         string json = editor.Draft.Text;
+        bool isBatch = ProcessModel.SelectedIndex == 2;
         try
         {
-            station.Check(json, startAt: startAt);
+            station.Check(json, batch: isBatch, startAt: startAt);
             startAt ??= SequenceJson.Parse(json).EntryName;
         }
         catch (Exception ex)
@@ -70,27 +98,59 @@ public partial class MainWindow
             ShowProperties(1);
             return;
         }
-        var serials = PromptSerials(StationCount.SelectedIndex + 1, startAt);
-        if (serials != null) StartSession(json, serials, startAt);
+        int count = ProcessModel.SelectedIndex == 0 ? 1
+            : isBatch ? Math.Max(2, StationCount.SelectedIndex + 1)
+            : StationCount.SelectedIndex + 1;
+        var serials = PromptSerials(count, startAt);
+        if (serials != null) StartSession(json, serials, startAt, isBatch);
     }
 
-    void StartSession(string json, string[] serials, string entry)
+    void StartSession(string json, string[] serials, string entry, bool isBatch)
     {
         SetFloatingVisible(false);
         Shell.Visibility = Visibility.Collapsed;
         Testing.Visibility = Visibility.Visible;
-        CountLabel.Text = $"工位数  {serials.Length}";
-        RunTitle.Text = Current!.Caption + "    /    " + entry;
+        var modelName = ProcessModel.SelectedIndex switch { 0 => "Sequential", 2 => "Batch", _ => "Parallel" };
+        CountLabel.Text = $"{modelName} · 工位数 {serials.Length}";
+        RunTitle.Text = $"{Current!.Caption}  /  {entry}  ({modelName})";
         Title = "TestPlatform  ·  测试执行";
         Stations.Children.Clear();
         Stations.Columns = serials.Length == 1 ? 1 : 2;
+
+        RendezvousManager? batchMgr = isBatch ? new RendezvousManager(serials.Length) : null;
+        activeDebug = serials.Length == 1 ? new DebugController() : null;
+        DebugBar.Visibility = activeDebug != null ? Visibility.Visible : Visibility.Collapsed;
+        WatchPane.Visibility = Visibility.Collapsed;
+        DebugLocation.Text = "";
+        if (activeDebug != null)
+        {
+            foreach (var bp in Current.Breakpoints) activeDebug.Breakpoints.Add(bp);
+            activeDebug.Paused += info => Dispatcher.InvokeAsync(() =>
+            {
+                DebugLocation.Text = $"停驻: {info.Sequence}/{info.Section}/{info.StepName}";
+                BtnContinue.IsEnabled = BtnStepOver.IsEnabled = BtnStepInto.IsEnabled = BtnStepOut.IsEnabled = true;
+                BtnPause.IsEnabled = false;
+                WatchList.ItemsSource = info.Variables
+                    .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => new WatchEntry(kv.Key, System.Text.Json.JsonSerializer.Serialize(kv.Value, SequenceJson.Options)))
+                    .ToList();
+                WatchPane.Visibility = Visibility.Visible;
+            });
+            activeDebug.Resumed += () => Dispatcher.InvokeAsync(() =>
+            {
+                DebugLocation.Text = "";
+                BtnContinue.IsEnabled = BtnStepOver.IsEnabled = BtnStepInto.IsEnabled = BtnStepOut.IsEnabled = false;
+                BtnPause.IsEnabled = active.Count > 0;
+            });
+        }
+
         for (int i = 0; i < serials.Length; i++)
         {
             int socket = i;
             var view = new StationView(i, serials[i]);
             Stations.Children.Add(view);
             view.Stop.Click += (_, _) => { if (active.TryGetValue(socket, out var c)) c.Cancel(); };
-            view.Start.Click += async (_, _) => await RunSocket(socket, view, json, entry);
+            view.Start.Click += async (_, _) => await RunSocket(socket, view, json, entry, isBatch ? new RendezvousManager(1) : null, activeDebug);
             view.Serial.KeyDown += (_, e) =>
             {
                 if (e.Key == Key.Enter && view.Start.IsEnabled)
@@ -99,7 +159,7 @@ public partial class MainWindow
                     view.Start.RaiseEvent(new(Button.ClickEvent));
                 }
             };
-            _ = RunSocket(socket, view, json, entry);
+            _ = RunSocket(socket, view, json, entry, batchMgr, activeDebug);
         }
     }
 
@@ -107,10 +167,14 @@ public partial class MainWindow
     {
         StopBoth.IsEnabled = active.Count > 0;
         Back.IsEnabled = active.Count == 0;
+        if (activeDebug != null && active.Count == 0)
+        {
+            BtnPause.IsEnabled = BtnContinue.IsEnabled = BtnStepOver.IsEnabled = BtnStepInto.IsEnabled = BtnStepOut.IsEnabled = false;
+        }
         Yield.Text = $"通过 {passed}   /   完成 {total}      良率 {(total == 0 ? "—" : ((double)passed / total).ToString("P1"))}";
     }
 
-    async Task RunSocket(int socket, StationView view, string json, string entry)
+    async Task RunSocket(int socket, StationView view, string json, string entry, RendezvousManager? batchMgr, DebugController? debug)
     {
         if (active.ContainsKey(socket)) return;
         var serial = view.Serial.Text.Trim();
@@ -123,7 +187,7 @@ public partial class MainWindow
         try
         {
             var progress = new Progress<TestEvent>(view.Append);
-            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, startAt: entry));
+            var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, batchMgr, debug, startAt: entry));
             total++;
             if (result == StepStatus.Passed) passed++;
             var label = result switch { StepStatus.Passed => "PASS", StepStatus.Failed => "FAIL", StepStatus.Terminated => "已中止", _ => "ERROR" };
@@ -146,6 +210,8 @@ public partial class MainWindow
     void ReturnToEditor(object sender, RoutedEventArgs e)
     {
         if (active.Count != 0) return;
+        activeDebug = null;
+        WatchPane.Visibility = Visibility.Collapsed;
         Testing.Visibility = Visibility.Collapsed;
         Shell.Visibility = Visibility.Visible;
         SetFloatingVisible(true);

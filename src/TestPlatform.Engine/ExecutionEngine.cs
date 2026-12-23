@@ -324,7 +324,8 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                         try
                         {
                             cancel.ThrowIfCancellationRequested();
-                            if (!cleanup && !cleaning && debug != null && attempt == 1) await debug.BeforeAsync(s.Id, depth, cancel);
+                            if (!cleanup && !cleaning && debug != null && attempt == 1)
+                                await debug.BeforeAsync(seq.Name, section, s.Id, s.Name, depth, new Dictionary<string, object?>(v), cancel);
                             v["Step.Result.Status"] = "Running"; v["Step.Result.Numeric"] = null;
                             v["Step.Limits.Low"] = s.Limits?.Low; v["Step.Limits.High"] = s.Limits?.High;
                             if (!s.Enabled || s.RunMode == StepRunMode.Skip || s.Precondition != null && !Expressions.Bool(expr.Evaluate(s.Precondition, v)))

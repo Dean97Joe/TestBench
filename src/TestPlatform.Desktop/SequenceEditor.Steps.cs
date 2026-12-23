@@ -8,6 +8,7 @@ namespace TestPlatform;
 public partial class SequenceEditor
 {
     static JsonObject? stepClipboard;
+    internal HashSet<string> Breakpoints { get; } = [];
 
     void ConnectStepMenu()
     {
@@ -30,6 +31,7 @@ public partial class SequenceEditor
                 (ModifierKeys.Control, Key.C) => "Copy",
                 (ModifierKeys.Control, Key.V) => "Paste",
                 (ModifierKeys.None, Key.Delete) => "Delete",
+                (ModifierKeys.None, Key.F9) => "Breakpoint",
                 _ => null
             };
             if (cmd == null) return;
@@ -41,6 +43,7 @@ public partial class SequenceEditor
                 case "Copy": CopyStep(); break;
                 case "Paste": PasteStep(); break;
                 case "Delete": ChangeOrder(0); break;
+                case "Breakpoint": ToggleBreakpoint(); break;
             }
         };
     }
@@ -69,6 +72,9 @@ public partial class SequenceEditor
         Add("Move Up", () => ChangeOrder(-1), hasStep);
         Add("Move Down", () => ChangeOrder(1), hasStep);
         Add("Delete", () => ChangeOrder(0), hasStep, "Delete");
+        menu.Items.Add(new Separator());
+        var bpId = row?.Step?["id"]?.ToString() ?? "";
+        Add("Toggle Breakpoint", ToggleBreakpoint, hasStep, "F9", check: hasStep && Breakpoints.Contains(bpId));
         menu.Items.Add(new Separator());
 
         var runMode = new MenuItem { Header = "Run Mode", IsEnabled = hasStep };
@@ -124,6 +130,15 @@ public partial class SequenceEditor
         list.Insert(list.IndexOf(step) + 1, clone);
         WriteDraft();
         RefreshSteps(clone, row.Section);
+    }
+
+    void ToggleBreakpoint()
+    {
+        if (Selected is not { Step: { } step } row) return;
+        var id = step["id"]?.ToString();
+        if (string.IsNullOrEmpty(id)) return;
+        if (!Breakpoints.Remove(id)) Breakpoints.Add(id);
+        RefreshSteps(step, row.Section);
     }
 
     void SetStepRunMode(string mode)

@@ -187,7 +187,7 @@ public partial class SequenceEditor : Grid
         return target == null ? $"-> {targetId}" : $"-> {target["name"]}";
     }
 
-    static void UpdateRow(TreeViewItem item, JsonObject step, int depth = 0, JsonArray? sectionSteps = null)
+    void UpdateRow(TreeViewItem item, JsonObject step, int depth = 0, JsonArray? sectionSteps = null)
     {
         var grid = new Grid();
         var typeText = step["type"]?.ToString() ?? "";
@@ -227,6 +227,17 @@ public partial class SequenceEditor : Grid
             icon.HorizontalAlignment = HorizontalAlignment.Left;
             icon.Margin = new(6 + indent,0,0,0);
             grid.Children.Add(icon);
+        }
+        var stepId = step["id"]?.ToString() ?? "";
+        if (Breakpoints.Contains(stepId))
+        {
+            var bp = new TextBlock
+            {
+                Text = "●", Foreground = Brushes.Firebrick, FontSize = 11,
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new(Math.Max(0, indent - 6), 0, 0, 0), ToolTip = "断点 (F9)"
+            };
+            grid.Children.Add(bp);
         }
         item.Header = grid;
         item.Opacity = step["enabled"]?.GetValue<bool>() == false || runMode == "Skip" ? .55 : 1;

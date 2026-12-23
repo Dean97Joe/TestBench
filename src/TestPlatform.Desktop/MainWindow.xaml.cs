@@ -37,8 +37,23 @@ public partial class MainWindow : Window
 
     void Shortcuts(object sender, KeyEventArgs e)
     {
-        if (!Shell.IsVisible) return;
         var keys = Keyboard.Modifiers;
+        if (!Shell.IsVisible)
+        {
+            if (activeDebug == null) return;
+            RoutedEventHandler? dbg = (keys, e.Key) switch
+            {
+                (ModifierKeys.None, Key.F5) => DebugContinue,
+                (ModifierKeys.None, Key.F10) => DebugStepOver,
+                (ModifierKeys.None, Key.F11) => DebugStepInto,
+                (ModifierKeys.Shift, Key.F11) => DebugStepOut,
+                _ => null
+            };
+            if (dbg == null) return;
+            e.Handled = true;
+            if (!e.IsRepeat) dbg(this, e);
+            return;
+        }
         RoutedEventHandler? handler = (keys, e.Key) switch
         {
             (ModifierKeys.Control, Key.N) => NewFile,
