@@ -4,9 +4,9 @@
 
 ## 首次运行
 
-1. 将压缩包完整解压到独立目录。双击 app/Desktop/TestPlatform.Desktop.exe。保留旁边的 plugins 子目录和示例 JSON。
+1. 从项目根目录运行 `dotnet run --project src/TestPlatform.Desktop -c Release` 启动新版。压缩包内 app/Desktop 为旧版快照。
 2. 在「工位看板」输入 SN，按回车或点「开始测试」。模拟源上电，万用表返回 5.02 V，按 4.9～5.1 V 闭区间判定。功率计算结果为 7.53 W，随后模拟断电。两个工位可各自启停。
-3. 要复现失败，在「序列编辑」将 m1 的 inputs 改为 `{"Channel":1,"SimVoltage":5.2}`，点击「检查并更新预览」，回到看板运行。预期 m1 共执行三次，跳过 m2，执行 c1，最终 FAIL。关闭时放弃草稿可保留原样。
+3. 在「序列编辑」选择左侧步骤可查看右侧只读属性。中间编辑 JSON，文件名旁的 * 表示尚未保存。要复现失败，在「序列编辑」将 m1 的 inputs 改为 `{"Channel":1,"SimVoltage":5.2}`，点击「检查并更新预览」，回到看板运行。预期 m1 共执行三次，跳过 m2，执行 c1，最终 FAIL。关闭时放弃草稿可保留原样。
 4. 「报告目录」打开 %LOCALAPPDATA%/TestPlatform/reports。每次运行按唯一 ID 新建 CSV 和 HTML。同 SN 复测不会覆盖历史。看板良率只统计本次启动后返回最终状态的运行，分母含中止及执行错误。
 
 要合并回 D:\TestPlatform，先备份原有的四份模板，再将解压后的根目录内容复制到项目目录。源码入口为 [TestPlatform.sln](TestPlatform.sln)，启动项目为 TestPlatform.Desktop。app 为交付快照，重新构建后的程序在各项目 bin 目录。
