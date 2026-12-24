@@ -10,6 +10,7 @@ namespace TestPlatform;
 public partial class MainWindow : Window
 {
     readonly Station station = new();
+    readonly UpdateService updater = new();
     SequenceEditor? Current => (Files.SelectedItem as ListBoxItem)?.Tag as SequenceEditor;
     int untitled;
     readonly SequenceClipboard sequenceClipboard = new();
@@ -32,7 +33,22 @@ public partial class MainWindow : Window
             foreach (ListBoxItem tab in Files.Items)
                 if (!ConfirmClose((SequenceEditor)tab.Tag)) { e.Cancel = true; return; }
         };
-        Closed += (_, _) => station.Dispose();
+        Closed += (_, _) => { updater.Dispose(); station.Dispose(); };
+        Loaded += async (_, _) =>
+        {
+            var settings = updater.LoadSettings();
+            AutoCheckUpdateMenu.IsChecked = settings.AutoCheckOnStartup;
+            if (!settings.AutoCheckOnStartup) return;
+            try
+            {
+                var res = await updater.CheckAsync();
+                if (res.HasUpdate) Info.Text = $"发现新版本 {res.TagName}，请在「帮助 → 检查更新」查看";
+            }
+            catch
+            {
+                // Offline or unreachable network: stay silent on startup.
+            }
+        };
     }
 
     void Shortcuts(object sender, KeyEventArgs e)
@@ -220,6 +236,25 @@ public partial class MainWindow : Window
     {
         Current?.Check();
         if (Current?.Bottom.SelectedIndex == 1) ShowProperties(1);
+    }
+
+    void CheckUpdates(object sender, RoutedEventArgs e)
+    {
+        if (active.Count != 0)
+        {
+            MessageBox.Show(this, "正在执行测试，请待测试完成后再检查更新。", "检查更新");
+            return;
+        }
+        var dlg = new UpdateDialog(updater) { Owner = this };
+        dlg.ShowDialog();
+        AutoCheckUpdateMenu.IsChecked = updater.LoadSettings().AutoCheckOnStartup;
+    }
+
+    void ToggleAutoCheckUpdate(object sender, RoutedEventArgs e)
+    {
+        var s = updater.LoadSettings();
+        s.AutoCheckOnStartup = AutoCheckUpdateMenu.IsChecked;
+        updater.SaveSettings(s);
     }
 
     void Help(object sender, RoutedEventArgs e) => MessageBox.Show(this,

@@ -1,0 +1,35 @@
+<Window x:Class="TestPlatform.UpdateDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="检查更新 · TestPlatform" Width="500" Height="420" MinWidth="460" MinHeight="360"
+ WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
+ FontFamily="Microsoft YaHei UI" FontSize="13"
+ Background="{DynamicResource WindowBackgroundBrush}" Foreground="{DynamicResource WindowForegroundBrush}">
+ <DockPanel Margin="16">
+  <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <TextBlock x:Name="CurrentVerText" FontWeight="SemiBold"/>
+    <TextBlock x:Name="LatestVerText" Grid.Column="1" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+   </Grid>
+   <TextBlock x:Name="StatusText" Margin="0,6,0,0" TextWrapping="Wrap" Text="正在连接 GitHub Releases 检查更新…"/>
+  </StackPanel>
+
+  <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+   <ProgressBar x:Name="Progress" Height="16" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed" Margin="0,0,0,10"/>
+   <DockPanel>
+    <CheckBox x:Name="AutoCheckBox" Content="启动时自动检查更新" VerticalAlignment="Center" Click="ToggleAutoCheck"/>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+     <Button x:Name="BtnRecheck" Style="{StaticResource TextTool}" Content="重新检查" Click="Recheck"/>
+     <Button x:Name="BtnOpenWeb" Style="{StaticResource TextTool}" Content="发布页" Margin="6,0,0,0" IsEnabled="False" Click="OpenReleasePage"/>
+     <Button x:Name="BtnUpdate" Style="{StaticResource TextTool}" Content="下载并更新" Margin="6,0,0,0" FontWeight="SemiBold" IsEnabled="False" Click="DownloadAndApply"/>
+     <Button Style="{StaticResource TextTool}" Content="关闭" Margin="6,0,0,0" IsCancel="True"/>
+    </StackPanel>
+   </DockPanel>
+  </StackPanel>
+
+  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="1" Padding="8">
+   <TextBox x:Name="NotesBox" IsReadOnly="True" TextWrapping="Wrap" BorderThickness="0" Background="Transparent"
+            VerticalScrollBarVisibility="Auto" FontFamily="Consolas, Microsoft YaHei UI"/>
+  </Border>
+ </DockPanel>
+</Window>

@@ -8,7 +8,7 @@ public static class Offline
     public static async Task Main()
     {
         int count = 0;
-        foreach (var type in new[] { typeof(EngineTests), typeof(FlowControlTests), typeof(TestStandPhase1Tests), typeof(TestStandPhase2Tests), typeof(TestStandPhase3Tests), typeof(ReportAndUiSpecTests) })
+        foreach (var type in new[] { typeof(EngineTests), typeof(FlowControlTests), typeof(TestStandPhase1Tests), typeof(TestStandPhase2Tests), typeof(TestStandPhase3Tests), typeof(ReportAndUiSpecTests), typeof(UpdateServiceTests) })
         {
             foreach (var method in type.GetMethods().Where(m => m.GetCustomAttribute<FactAttribute>() != null))
             {

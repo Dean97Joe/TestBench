@@ -2,6 +2,13 @@
 
 [运行说明](../README.md) · [开发指南](../AGENTS.md) · [安全审查](../SECURITY.md) · [界面规范](../design/页面设计规范.md)
 
+## 2026-12-24 · 软件检查更新、自动覆盖重启与 GitHub Releases 流水线
+
+- **统一版本与更新引擎**：在 `Directory.Build.props` 定义语义版本号 `1.0.0`；在 `TestPlatform.Core/Updater/UpdateService.cs` 实现 GitHub Releases (`Dean97Joe/TestBench`) 检查、zip 下载、SHA256 强制校验与外部 PowerShell 覆盖重启脚本生成。
+- **桌面端集成**：在「帮助」菜单新增「检查更新…」弹窗与「启动时自动检查更新」开关；离线环境静默忽略不弹窗，运行测试期间禁止触发更新。
+- **自动发布流水线**：新增 `.github/workflows/release.yml`，推送 `v*` 标签时自动构建、跑通离线测试、打包 `win-x64` zip 并生成 `SHA256SUMS.txt` 发布至 GitHub Releases。
+- Release 构建 0 警告、0 错误，54 项离线检查全部通过，桌面 `--smoke` 退出码 0。
+
 ## 2026-12-24 · 解决方案按功能分目录与全局主题管理
 
 - **解决方案与源码分层整理**：在 `TestPlatform.sln` 中新增 5 个 Solution Folders（`01. Core & Contracts`、`02. Runtime & Services`、`03. Applications`、`04. Plugins`、`05. Tests`）；将 `TestPlatform.Core`、`TestPlatform.Engine`、`TestPlatform.Desktop`、`TestPlatform.Tests` 内部源码按功能归入子目录（如 `Shell/`、`Editor/`、`Runner/`、`Themes/`、`Execution/`、`Synchronization/` 等），保持命名空间与行为兼容。

@@ -34,7 +34,12 @@
       <MenuItem Header="检查并更新预览" Click="Check" InputGestureText="F7"/>
       <MenuItem Header="报告目录" Click="ViewReports"/>
      </MenuItem>
-     <MenuItem Header="帮助(_H)"><MenuItem Header="操作说明" Click="Help"/></MenuItem>
+     <MenuItem Header="帮助(_H)">
+      <MenuItem Header="检查更新…" Click="CheckUpdates"/>
+      <MenuItem x:Name="AutoCheckUpdateMenu" Header="启动时自动检查更新" IsCheckable="True" Click="ToggleAutoCheckUpdate"/>
+      <Separator/>
+      <MenuItem Header="操作说明" Click="Help"/>
+     </MenuItem>
     </Menu>
     <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="0,1" Padding="6,3">
      <StackPanel Orientation="Horizontal">
