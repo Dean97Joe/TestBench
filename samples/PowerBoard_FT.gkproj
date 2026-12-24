@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "name": "PowerBoard_FT.seq.json",
+  "name": "PowerBoard_FT.gkproj",
   "fileGlobals": { "BoardRev": "V2.1" },
   "sequences": [
     {

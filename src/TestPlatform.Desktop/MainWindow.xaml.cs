@@ -140,7 +140,7 @@ public partial class MainWindow : Window
 
     void Open(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Multiselect = true, Filter = "测试序列|*.json" };
+        var dialog = new OpenFileDialog { Multiselect = true, Filter = "TestPlatform 工程|*.gkproj" };
         if (dialog.ShowDialog(this) != true) return;
         foreach (var path in dialog.FileNames)
         {
@@ -154,7 +154,7 @@ public partial class MainWindow : Window
         try
         {
             station.Check(editor.Draft.Text);
-            var dialog = new SaveFileDialog { Filter = "测试序列|*.seq.json", FileName = editor.Caption.TrimEnd(' ', '*') };
+            var dialog = new SaveFileDialog { Filter = "TestPlatform 工程|*.gkproj", FileName = editor.Caption.TrimEnd(' ', '*') };
             if (dialog.ShowDialog(this) != true) return false;
             SaveTo(editor, dialog.FileName);
             return true;

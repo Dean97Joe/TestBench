@@ -132,10 +132,10 @@ public sealed class TestStandPhase1Tests : IModuleRegistry, IStepModule, IResult
     public void OldSamplesStillParseAndCheck()
     {
         var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples");
-        foreach (var name in new[] { "PowerBoard_FT.seq.json", "Batch.seq.json", "FlowControl_Demo.seq.json" })
+        foreach (var name in new[] { "PowerBoard_FT.gkproj", "Batch.gkproj", "FlowControl_Demo.gkproj" })
         {
             var file = SequenceJson.Parse(File.ReadAllText(Path.Combine(root, name)));
-            var engine = new ExecutionEngine(this, new(), this, name == "Batch.seq.json" ? new RendezvousManager(2) : null);
+            var engine = new ExecutionEngine(this, new(), this, name == "Batch.gkproj" ? new RendezvousManager(2) : null);
             engine.Check(file);
         }
     }

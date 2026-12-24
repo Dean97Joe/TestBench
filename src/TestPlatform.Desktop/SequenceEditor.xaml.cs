@@ -30,7 +30,7 @@ public partial class SequenceEditor : Grid
         ConnectStepMenu();
         Modules.ItemsSource = station.Plugins.Keys;
         PathName = path;
-        file = path == null ? $"未命名 {untitled}.seq.json" : System.IO.Path.GetFileName(path);
+        file = path == null ? $"未命名 {untitled}.gkproj" : System.IO.Path.GetFileName(path);
         Draft.Text = text;
         saved = path == null ? "" : Draft.Text;
         Draft.TextChanged += (_, _) => DraftChanged();
@@ -504,7 +504,7 @@ public partial class SequenceEditor : Grid
             AddMapEditor("输入参数 (Inputs)", "inputs", step, Changed, parseTyped: true);
         if (!flowKind.HasValue && typeName is not ("Statement" or "Label" or "SyncBarrier"))
             AddMapEditor("输出映射 (OutputMappings)", "outputMappings", step, Changed, parseTyped: false);
-        var enabled = new CheckBox { Content = "启用步骤", IsChecked = step["enabled"]?.GetValue<bool>() ?? true };
+        var enabled = new CheckBox { Content = "启用步骤", IsChecked = step["enabled"]?.GetValue<bool>() ?? true, VerticalAlignment = VerticalAlignment.Center };
         if (flowKind.HasValue && FlowGraph.IsStructuralMidOrEnd(flowKind.Value))
         {
             enabled.IsEnabled = false;
@@ -512,7 +512,32 @@ public partial class SequenceEditor : Grid
             ToolTipService.SetShowOnDisabled(enabled, true);
         }
         enabled.Click += (_, _) => { step["enabled"] = enabled.IsChecked == true; Changed(); };
-        EnabledSetting.Content = enabled;
+
+        bool defaultShow = !flowKind.HasValue && typeName is "SequenceCall" or "NumericLimit" or "MultipleNumeric" or "StringValue" or "PassFail";
+        var showInPanel = new CheckBox
+        {
+            Content = "显示在运行面板中",
+            Margin = new(14, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            IsChecked = flowKind.HasValue ? false : (step["showInRunPanel"]?.GetValue<bool>() ?? defaultShow)
+        };
+        if (flowKind.HasValue)
+        {
+            showInPanel.IsEnabled = false;
+            showInPanel.ToolTip = "FlowControl 步骤不可显示在运行面板";
+            ToolTipService.SetShowOnDisabled(showInPanel, true);
+        }
+        showInPanel.Click += (_, _) =>
+        {
+            bool val = showInPanel.IsChecked == true;
+            if (val == defaultShow) step.Remove("showInRunPanel");
+            else step["showInRunPanel"] = val;
+            Changed();
+        };
+        var flagsPanel = new StackPanel { Orientation = Orientation.Horizontal };
+        flagsPanel.Children.Add(enabled);
+        flagsPanel.Children.Add(showInPanel);
+        EnabledSetting.Content = flagsPanel;
     }
 
     static TextBlock StepIcon(StepType kind)

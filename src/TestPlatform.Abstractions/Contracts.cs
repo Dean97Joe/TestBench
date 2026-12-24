@@ -26,6 +26,7 @@ public interface IInstruments { T Get<T>(string name) where T : IInstrument; }
 public interface IPowerSupply : IInstrument { bool Enabled { get; set; } }
 public record ExecutionContext(int SocketIndex, string UutSerialNumber, Guid ExecutionId, IInstruments Instruments);
 public record TestEvent(Guid RunId, int Socket, string Serial, string Sequence, string Section, string Id,
-    string Name, int Attempt, string Status, double? Value, string Message, DateTimeOffset Time, double DurationMs);
+    string Name, int Attempt, string Status, double? Value, string Message, DateTimeOffset Time, double DurationMs,
+    string Spec = "", string Unit = "", bool ShowInRunPanel = true, bool IsGroupHeader = false);
 public interface IResultSink { ValueTask PublishAsync(TestEvent item); }
 public interface IModuleRegistry { IStepModule Resolve(string key); }

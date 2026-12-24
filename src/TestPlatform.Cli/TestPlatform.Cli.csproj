@@ -6,7 +6,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../plugins/TestPlatform.Demo/TestPlatform.Demo.csproj" ReferenceOutputAssembly="false" />
-    <None Include="../../samples/*.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/*.gkproj" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="StageDemo" AfterTargets="Build">
     <Copy SourceFiles="../../plugins/TestPlatform.Demo/bin/$(Configuration)/net10.0/TestPlatform.Demo.dll" DestinationFolder="$(TargetDir)plugins/TestPlatform.Demo" />

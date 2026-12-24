@@ -2,6 +2,14 @@
 
 [运行说明](../README.md) · [开发指南](../AGENTS.md) · [安全审查](../SECURITY.md) · [界面规范](../design/页面设计规范.md)
 
+## 2026-12-24 · .gkproj 工程后缀、产线运行面板、ShowInRunPanel 与结构化报告引擎
+
+- **工程后缀迁移**：序列工程文件后缀全面切换为 `.gkproj`（仍采用 JSON 存储），同步迁移 `samples/` 下三份示例及桌面打开/保存筛选器。
+- **步骤属性 `ShowInRunPanel`**：新增「显示在运行面板中」属性；默认 `SequenceCall`（进入子序列时输出 `----------<名称>` / `Done` 分组行）及 4 种测试步骤显示，`Action`/`Statement`/`Wait` 等默认不显示，`FlowControl` 固定不显示且禁用修改。
+- **产线级运行界面与权限控制**：按产线参考图重构 `StationView`，包含 `UUT` 工位标、独立 `Passed/Failed/Total/FPY` 统计、`Barcode`（禁止回车启动，支持 `PreUUT` 回调改写 `Parameters.UutSerialNumber`）、实时 `Time` 秒表、`Result` 大色块、`NO/STEP/SPEC/VALUE/UNIT/RESULT` 列表（结果列整格红绿着色）、进度条与底部状态横幅。单工位启停按钮仅在 `--debug` 或 `--admin` 启动时显示启用。
+- **结构化报告引擎**：在 `TestPlatform.Reporting` 抽象 `ReportDocument` 与可插拔 `IReportGenerator`（`CsvReportGenerator`、`HtmlReportGenerator`），CSV 头部写入 `SN`/`Socket`/`Sequence`/`StartTime`/`EndTime`/`Duration(s)`/`Result`，正文与运行面板多列列表框完全对齐。
+- Release 构建 0 警告、0 错误，50 项离线检查全部通过，桌面 `--smoke` 与 `--smoke --debug` 及三份 `.gkproj` 示例 CLI 运行均退出码 0。
+
 ## 2026-12-24 · TestStand 核心能力体系升级（变量、调试器、过程模型与内置同步步骤）
 
 - **工作站全局变量与变量编辑器**：新增持久化线程安全 `StationGlobalsStore`（`StationGlobals.*` 作用域读写与静态检查）；桌面变量树支持 `Locals`、`FileGlobals`、`StationGlobals` 可视化新建、双击/右键编辑与删除；新增 `Ctrl+S` 直接保存。

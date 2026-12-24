@@ -349,7 +349,7 @@ public sealed class FlowControlTests : IModuleRegistry, IStepModule, IResultSink
     [Fact]
     public async Task DemoSampleRunsAndPasses()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "FlowControl_Demo.seq.json");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "FlowControl_Demo.gkproj");
         var file = SequenceJson.Parse(File.ReadAllText(samplePath));
         var engine = Engine();
         Assert.Equal(StepStatus.Passed, await engine.RunAsync(file, ctx, default));

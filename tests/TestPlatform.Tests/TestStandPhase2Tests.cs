@@ -88,7 +88,7 @@ public sealed class TestStandPhase2Tests : IModuleRegistry, IStepModule, IResult
     [Fact]
     public async Task BatchModelRendezvousSyncAcrossSockets()
     {
-        var samplePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "Batch.seq.json");
+        var samplePath = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "samples", "Batch.gkproj");
         var json = File.ReadAllText(samplePath);
         var tmpDir = Path.Combine(Path.GetTempPath(), $"tp_batch_{Guid.NewGuid():N}");
         var tmpSg = Path.Combine(tmpDir, "sg.json");

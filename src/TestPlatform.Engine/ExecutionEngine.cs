@@ -54,11 +54,15 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                 stationGlobals.ApplyUpdates(updates);
             }
         }
-        await Emit(entry, "Summary", new() { Id = "", Name = file.Name }, 0, status, null, "", clock.Elapsed.TotalMilliseconds);
+        await Emit(entry, "Summary", new() { Id = "", Name = file.Name }, 0, status, null, "", clock.Elapsed.TotalMilliseconds, showInRunPanel: false);
         return status;
 
-        ValueTask Emit(string seq, string section, StepDefinition s, int attempt, StepStatus status, double? value, string message, double elapsed)
-            => results.PublishAsync(new(ctx.ExecutionId, ctx.SocketIndex, ctx.UutSerialNumber, seq, section, s.Id, s.Name, attempt, status.ToString(), value, message, DateTimeOffset.Now, elapsed));
+        string CurrentSerial() => Watch.TryGetValue("RunState.UutSerialNumber", out var cur) && cur is string s && !string.IsNullOrWhiteSpace(s) ? s : ctx.UutSerialNumber;
+
+        ValueTask Emit(string seq, string section, StepDefinition s, int attempt, StepStatus status, double? value, string message, double elapsed,
+            string spec = "", string unit = "", bool showInRunPanel = true, bool isGroupHeader = false)
+            => results.PublishAsync(new(ctx.ExecutionId, ctx.SocketIndex, CurrentSerial(), seq, section, s.Id, s.Name, attempt,
+                isGroupHeader ? "Done" : status.ToString(), value, message, DateTimeOffset.Now, elapsed, spec, unit, showInRunPanel, isGroupHeader));
 
         async Task<StepStatus> Run(SequenceDefinition seq, Variables v, int depth, CancellationToken token, bool cleaning)
         {
@@ -324,6 +328,7 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                         var timer = Stopwatch.StartNew();
                         StepOutput? output = null;
                         string message = "";
+                        Dictionary<string, object?>? resolvedInputs = null;
                         jumpTo = null;
                         try
                         {
@@ -354,6 +359,7 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                             {
                                 expr.ExecuteStatements(s.PreExpression, v);
                                 var inputs = s.Inputs.ToDictionary(k => k.Key, k => Variables.ConvertValue(k.Value) is string t && t.StartsWith("${") && t.EndsWith('}') ? expr.Evaluate(t[2..^1], v) : Variables.ConvertValue(k.Value));
+                                resolvedInputs = inputs;
                                 using (var held = string.IsNullOrWhiteSpace(s.LockName) ? null : await locks.AcquireAsync(s.LockName, TimeSpan.FromMilliseconds(s.LockTimeoutMs), cancel))
                                 using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
                                 {
@@ -412,6 +418,9 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                                     else if (s.Type == StepType.SyncBarrier) { await batch!.WaitAsync(s.Target!, ctStep); output = new(); }
                                     else if (s.Type == StepType.SequenceCall)
                                     {
+                                        if (s.EffectiveShowInRunPanel())
+                                            await Emit(seq.Name, section, new StepDefinition { Id = s.Id, Name = $"----------{s.Name}", Type = StepType.SequenceCall },
+                                                attempt, StepStatus.Passed, null, "", 0, showInRunPanel: true, isGroupHeader: true);
                                         var child = new Variables();
                                         foreach (var p in v.Where(x => x.Key.StartsWith("FileGlobals.") || x.Key.StartsWith("StationGlobals.") || x.Key.StartsWith("RunState."))) child[p.Key] = p.Value;
                                         child.Import("Parameters", inputs);
@@ -440,7 +449,9 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
                             message = status == StepStatus.Terminated ? "取消" : "超时或模块中断";
                         }
                         catch (Exception ex) { status = StepStatus.Error; message = ex.Message; }
-                        await Emit(seq.Name, section, s, attempt, status, output?.NumericValue, message, timer.Elapsed.TotalMilliseconds);
+                        bool showRow = s.Type == StepType.SequenceCall ? false : s.EffectiveShowInRunPanel();
+                        await Emit(seq.Name, section, s, attempt, status, output?.NumericValue, message, timer.Elapsed.TotalMilliseconds,
+                            FormatSpec(s, resolvedInputs), FormatUnit(s), showRow);
                         if (observe && !cancel.IsCancellationRequested)
                         {
                             var after = await callbacks.AfterStep(v, cancel, cleanup || cleaning, status, seq.Name, section, s, attempt);
@@ -485,6 +496,22 @@ public sealed class ExecutionEngine(IModuleRegistry modules, LockManager locks, 
         public double StepVal { get; set; }
         public double Eps { get; set; }
     }
+    static string FormatSpec(StepDefinition s, Dictionary<string, object?>? inputs)
+    {
+        if (s.Type is StepType.NumericLimit or StepType.MultipleNumeric && s.Limits is { } l)
+            return l.Comparison == "EQ"
+                ? $"{l.Low?.ToString(System.Globalization.CultureInfo.InvariantCulture)}"
+                : $"{l.Low?.ToString(System.Globalization.CultureInfo.InvariantCulture)}~{l.High?.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        if (s.Type == StepType.StringValue && inputs != null)
+        {
+            if (inputs.TryGetValue("Expected", out var exp) && exp != null) return exp.ToString() ?? "";
+            if (inputs.TryGetValue("Pattern", out var pat) && pat != null) return pat.ToString() ?? "";
+        }
+        return "";
+    }
+
+    static string FormatUnit(StepDefinition s) => s.Limits?.Units ?? "";
+
     static bool Judge(StepDefinition s, StepOutput output, Dictionary<string, object?> inputs)
     {
         bool InRange(double d)

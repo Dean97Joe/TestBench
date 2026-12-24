@@ -151,14 +151,6 @@ public partial class MainWindow
             Stations.Children.Add(view);
             view.Stop.Click += (_, _) => { if (active.TryGetValue(socket, out var c)) c.Cancel(); };
             view.Start.Click += async (_, _) => await RunSocket(socket, view, json, entry, isBatch ? new RendezvousManager(1) : null, activeDebug);
-            view.Serial.KeyDown += (_, e) =>
-            {
-                if (e.Key == Key.Enter && view.Start.IsEnabled)
-                {
-                    e.Handled = true;
-                    view.Start.RaiseEvent(new(Button.ClickEvent));
-                }
-            };
             _ = RunSocket(socket, view, json, entry, batchMgr, activeDebug);
         }
     }
@@ -174,6 +166,30 @@ public partial class MainWindow
         Yield.Text = $"通过 {passed}   /   完成 {total}      良率 {(total == 0 ? "—" : ((double)passed / total).ToString("P1"))}";
     }
 
+    static int EstimateVisibleSteps(string json, string entry)
+    {
+        try
+        {
+            var file = SequenceJson.Parse(json);
+            var map = file.Sequences.ToDictionary(s => s.Name);
+            HashSet<string> seen = [];
+            int Count(string name)
+            {
+                if (!seen.Add(name) || !map.TryGetValue(name, out var seq)) return 0;
+                int total = 0;
+                foreach (var s in seq.Setup.Concat(seq.Main).Concat(seq.Cleanup).Where(x => x.Enabled && x.RunMode != StepRunMode.Skip))
+                {
+                    if (s.EffectiveShowInRunPanel()) total++;
+                    if (s.Type == StepType.SequenceCall && !string.IsNullOrEmpty(s.Target)) total += Count(s.Target);
+                }
+                seen.Remove(name);
+                return total;
+            }
+            return Math.Max(1, Count(entry));
+        }
+        catch { return 1; }
+    }
+
     async Task RunSocket(int socket, StationView view, string json, string entry, RendezvousManager? batchMgr, DebugController? debug)
     {
         if (active.ContainsKey(socket)) return;
@@ -182,7 +198,7 @@ public partial class MainWindow
         using var c = new CancellationTokenSource();
         active.Add(socket, c);
         Stats();
-        view.SetState("运行中", Brushes.SteelBlue, true);
+        view.BeginRun(serial, EstimateVisibleSteps(json, entry));
         Info.Text = "正在执行 " + RunTitle.Text;
         try
         {
@@ -190,20 +206,18 @@ public partial class MainWindow
             var result = await Task.Run(() => station.StartAsync(json, socket, serial, reports, c.Token, progress, batchMgr, debug, startAt: entry, popupHandler: ShowMessagePopupAsync));
             total++;
             if (result == StepStatus.Passed) passed++;
-            var label = result switch { StepStatus.Passed => "PASS", StepStatus.Failed => "FAIL", StepStatus.Terminated => "已中止", _ => "ERROR" };
-            view.SetState(label, result == StepStatus.Passed ? Brushes.SeaGreen : Brushes.Firebrick, false);
+            view.FinishRun(result);
             Info.Text = "报告目录  " + reports;
         }
         catch (Exception ex)
         {
-            view.SetState("ERROR", Brushes.Firebrick, false);
+            view.FinishRun(StepStatus.Error);
             Info.Text = ex.GetBaseException().Message;
         }
         finally
         {
             active.Remove(socket);
             Stats();
-            view.Serial.SelectAll();
         }
     }
 

@@ -71,20 +71,25 @@ internal sealed class CallbackDispatcher(SequenceFile file, string entry,
             return StepStatus.Passed;
         var local = new Variables();
         foreach (var (key, value) in caller)
-            if (key.StartsWith("FileGlobals.") || key.StartsWith("RunState.")) local[key] = value;
+            if (key.StartsWith("FileGlobals.") || key.StartsWith("StationGlobals.") || key.StartsWith("RunState.")) local[key] = value;
         local["Parameters.SequenceName"] = sequence ?? entry;
         local["Parameters.Section"] = section;
         local["Parameters.StepId"] = step?.Id ?? "";
         local["Parameters.StepName"] = step?.Name ?? "";
         local["Parameters.Attempt"] = (double)attempt;
         local["Parameters.Status"] = status.ToString();
+        if (id == PreUUT)
+            local["Parameters.UutSerialNumber"] = caller.TryGetValue("RunState.UutSerialNumber", out var sn) ? sn : "";
         invoking = true;
         try { return await execute(target, local, ct, cleaning); }
         finally
         {
             invoking = false;
             foreach (var (key, value) in local)
-                if (key.StartsWith("FileGlobals.")) caller[key] = value;
+                if (key.StartsWith("FileGlobals.") || key.StartsWith("StationGlobals.")) caller[key] = value;
+            if (id == PreUUT && local.TryGetValue("Parameters.UutSerialNumber", out var updatedSn)
+                && updatedSn is string snStr && !string.IsNullOrWhiteSpace(snStr))
+                caller["RunState.UutSerialNumber"] = snStr;
         }
     }
 

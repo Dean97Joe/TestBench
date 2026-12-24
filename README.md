@@ -5,12 +5,12 @@
 ## 首次运行
 
 1. 从项目根目录运行 `dotnet run --project src/TestPlatform.Desktop -c Release` 启动新版。压缩包内 app/Desktop 为旧版快照。
-2. 默认打开序列编辑器。「文件 → 打开」支持多选，也可以用 Ctrl+N 新建。标签上的 * 表示草稿未保存。Ctrl+S 保存当前文件，Ctrl+Shift+S 另存为，Ctrl+W 关闭当前标签。各文件独立保留草稿、选择及校验结果。
+2. 默认打开序列编辑器，工程文件后缀统一为 `.gkproj`（内部仍为 JSON 格式）。「文件 → 打开」支持多选，也可以用 Ctrl+N 新建。标签上的 * 表示草稿未保存。Ctrl+S 保存当前文件，Ctrl+Shift+S 另存为，Ctrl+W 关闭当前标签。各文件独立保留草稿、选择及校验结果。
 3. 拖动窗格标题可在主窗口编辑区内悬浮或重新停靠。移动主窗口时浮窗跟随，缩小编辑区时浮窗自动收回到边界内。图钉切换自动隐藏，× 关闭窗格。在「视图 → 窗格名」下显示或锁定位置。「视图 → 恢复默认布局」解除锁定并恢复五个窗格。所有文件共用本次会话的布局。
 4. 选中 Setup、Main 或 Cleanup，双击可用的步骤类型追加步骤。Tests 下的四种测试、根目录的 Action、Sequence Call、Statement、Label、Message Popup、Flow Control 下的全部 14 种步骤，以及 Synchronization 下的 Rendezvous、Queue、Notification、Wait 均可插入。开块步骤自动配对 End，Select 自动配对 Case 与 End，步骤树按块层级自动缩进。步骤树支持右键菜单（剪切/复制/粘贴/克隆/上下移/删除/断点 F9/Run Mode 切换）。变量树支持 Locals、FileGlobals 与持久化 StationGlobals 的可视化新建、编辑与删除。步骤属性可改名称、模块、限值、RunMode、OnFail、重试、超时、共享锁、输入参数、输出映射、流程参数和表达式。直接修改 JSON 后按 F7 重建预览。入口序列的 Main 段至少要有一个启用步骤。
-5. 选择过程模型（Sequential / Parallel / Batch）与 1 至 4 个工位，按 F5，确认每个工位的 SN 后开始。单工位运行支持断点停驻、暂停、继续 (F5)、步过 (F10)、步入 (F11)、步出 (Shift+F11) 与右侧实时变量监视 (Watch)；Batch 模式自动创建共享汇合点支持多工位同步。全部清理完成后点「返回编辑」。
-6. 默认示例测得 5.02 V，限值 4.9～5.1 V。复现失败可在「JSON 源码」将 m1 的 inputs 改为 `{"Channel":1,"SimVoltage":5.2}`，按 F7 检查后运行。预期 m1 执行三次，跳过 m2，执行 c1，最终 FAIL。关闭时放弃草稿可保留原样。
-7. 「执行 → 报告目录」打开 %LOCALAPPDATA%/TestPlatform/reports。每次运行按唯一 ID 新建 CSV 和 HTML。良率统计本次启动后返回最终状态的运行，分母含中止和执行错误。
+5. 选择过程模型（Sequential / Parallel / Batch）与 1 至 4 个工位，按 F5，确认每个工位的 SN 后进入产线运行界面（显示 `UUT1`、`Passed/Failed/Total/FPY`、`Barcode`、`Time`、`Result`、`NO/STEP/SPEC/VALUE/UNIT/RESULT` 列表、进度条与状态横幅）。`Barcode` 禁止回车直接启动测试，SN 可通过 `PreUUT` 回调写入 `Parameters.UutSerialNumber` 动态读取；单工位开始/停止按钮仅在启动参数带 `--debug` 或 `--admin` 时显示启用。单工位支持断点与右侧 Watch 面板；Batch 模式自动创建共享汇合点。
+6. 默认示例 `PowerBoard_FT.gkproj` 测得 5.02 V，限值 4.9～5.1 V。步骤属性包含「显示在运行面板中」（`showInRunPanel`）：默认 `SequenceCall` 与 4 种测试步骤显示，`FlowControl` 固定不显示且禁用修改。
+7. 「执行 → 报告目录」打开 %LOCALAPPDATA%/TestPlatform/reports。报告引擎通过异步 `ResultPipeline` 与可插拔 `IReportGenerator`（内置 `CsvReportGenerator`、`HtmlReportGenerator`）输出与运行面板一致的报告：CSV 头部包含 `SN`、`Socket`、`Sequence`、`StartTime`、`EndTime`、`Duration(s)`、`Result`，正文为 `NO,STEP,SPEC,VALUE,UNIT,RESULT`。
 
 源码入口为 [TestPlatform.sln](TestPlatform.sln)，启动项目为 TestPlatform.Desktop。首次构建需还原 AvalonDock 及其 VS2013 主题依赖，构建输出在各项目 bin 目录。
 

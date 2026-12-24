@@ -88,6 +88,15 @@ public sealed class StepDefinition
     public FlowSpec? Flow { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public StepRunMode RunMode { get; set; } = StepRunMode.Normal;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? ShowInRunPanel { get; set; }
+
+    public bool EffectiveShowInRunPanel()
+    {
+        if (Type == StepType.FlowControl) return false;
+        if (ShowInRunPanel.HasValue) return ShowInRunPanel.Value;
+        return Type is StepType.SequenceCall or StepType.NumericLimit or StepType.MultipleNumeric or StepType.StringValue or StepType.PassFail;
+    }
 }
 public sealed record LimitSpec(
     double? Low, double? High, string Comparison = "GELE", string Units = "");
