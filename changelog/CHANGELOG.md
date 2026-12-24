@@ -2,6 +2,12 @@
 
 [运行说明](../README.md) · [开发指南](../AGENTS.md) · [安全审查](../SECURITY.md) · [界面规范](../design/页面设计规范.md)
 
+## 2026-12-24 · 解决方案按功能分目录与全局主题管理
+
+- **解决方案与源码分层整理**：在 `TestPlatform.sln` 中新增 5 个 Solution Folders（`01. Core & Contracts`、`02. Runtime & Services`、`03. Applications`、`04. Plugins`、`05. Tests`）；将 `TestPlatform.Core`、`TestPlatform.Engine`、`TestPlatform.Desktop`、`TestPlatform.Tests` 内部源码按功能归入子目录（如 `Shell/`、`Editor/`、`Runner/`、`Themes/`、`Execution/`、`Synchronization/` 等），保持命名空间与行为兼容。
+- **全局主题文件**：新增 `src/TestPlatform.Desktop/Themes/AppTheme.xaml` 集中管理全局色板、画刷与控件样式，在 `Program.cs` 启动时合并加载，`MainWindow`、`SequenceEditor`、`StationView` 统一引用主题资源。
+- Release 构建 0 警告、0 错误，50 项离线检查全部通过，桌面 `--smoke` 与 `--smoke --debug` 均退出码 0。
+
 ## 2026-12-24 · .gkproj 工程后缀、产线运行面板、ShowInRunPanel 与结构化报告引擎
 
 - **工程后缀迁移**：序列工程文件后缀全面切换为 `.gkproj`（仍采用 JSON 存储），同步迁移 `samples/` 下三份示例及桌面打开/保存筛选器。

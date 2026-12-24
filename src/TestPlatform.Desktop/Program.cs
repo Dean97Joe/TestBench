@@ -17,6 +17,10 @@ public static class Program
                 string.Equals(a, "--debug", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(a, "--admin", StringComparison.OrdinalIgnoreCase));
             var app = new Application();
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/TestPlatform.Desktop;component/Themes/AppTheme.xaml", UriKind.Relative)
+            });
             var window = new MainWindow();
             if (args.Contains("--smoke"))
             {

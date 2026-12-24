@@ -1,42 +1,11 @@
 <Window x:Class="TestPlatform.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ad="clr-namespace:AvalonDock;assembly=AvalonDock"
  Title="TestPlatform  ·  序列编辑器" Width="1340" Height="820" MinWidth="960" MinHeight="620"
- FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="#263548" Background="#EFF2F6"
+ FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource WindowForegroundBrush}" Background="{DynamicResource WindowBackgroundBrush}"
  WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
- <Window.Resources>
-  <Style x:Key="Tool" TargetType="Button">
-   <Setter Property="Background" Value="Transparent"/>
-   <Setter Property="Foreground" Value="#263950"/>
-   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-   <Setter Property="FontSize" Value="16"/>
-   <Setter Property="Padding" Value="9,7"/>
-   <Setter Property="Template">
-    <Setter.Value>
-     <ControlTemplate TargetType="Button">
-      <Border x:Name="Face" CornerRadius="3" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-      </Border>
-      <ControlTemplate.Triggers>
-       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#D7E8F9"/></Trigger>
-       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Background" Value="#B3D2ED"/></Trigger>
-       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
-      </ControlTemplate.Triggers>
-     </ControlTemplate>
-    </Setter.Value>
-   </Setter>
-  </Style>
-  <Style x:Key="TextTool" TargetType="Button" BasedOn="{StaticResource Tool}">
-   <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
-   <Setter Property="FontSize" Value="13"/>
-  </Style>
-  <Style x:Key="Rule" TargetType="Border">
-   <Setter Property="Width" Value="1"/><Setter Property="Height" Value="20"/>
-   <Setter Property="Background" Value="#CFD6DF"/><Setter Property="Margin" Value="7,0"/>
-  </Style>
- </Window.Resources>
  <DockPanel>
-  <DockPanel DockPanel.Dock="Bottom" Background="#244565" Height="26" TextElement.Foreground="White">
-   <TextBlock Text="离线模拟" Padding="14,4" Background="#146D72"/>
+  <DockPanel DockPanel.Dock="Bottom" Background="{DynamicResource StatusBarBackgroundBrush}" Height="26" TextElement.Foreground="White">
+   <TextBlock Text="离线模拟" Padding="14,4" Background="{DynamicResource StatusBadgeBackgroundBrush}"/>
    <TextBlock x:Name="CountLabel" DockPanel.Dock="Right" Padding="12,4"/>
    <TextBlock x:Name="Info" Padding="12,4" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
   </DockPanel>
@@ -67,7 +36,7 @@
      </MenuItem>
      <MenuItem Header="帮助(_H)"><MenuItem Header="操作说明" Click="Help"/></MenuItem>
     </Menu>
-    <Border DockPanel.Dock="Top" Background="#F7F9FB" BorderBrush="#D6DFE8" BorderThickness="0,1" Padding="6,3">
+    <Border DockPanel.Dock="Top" Background="{DynamicResource ToolbarBackgroundBrush}" BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="0,1" Padding="6,3">
      <StackPanel Orientation="Horizontal">
       <StackPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource Tool}"/></StackPanel.Resources>
       <Button ToolTip="新建 (Ctrl+N)" Content="&#xE7C3;" Click="NewFile"/>
